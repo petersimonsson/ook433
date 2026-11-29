@@ -9,10 +9,18 @@
 //! The crate is hardware agnostic. Transmission and reception are expressed
 //! as sequences of [`Pulse`]s (a line level held for a number of
 //! microseconds), which the application maps onto GPIO, timers, RMT, PIO, …
+//!
+//! # Features
+//!
+//! * `embedded-hal`: blocking `hal::Transmitter` (bit-banged GPIO).
+//! * `embedded-hal-async`: `hal::AsyncTransmitter`.
+//! * `defmt`: `defmt::Format` for public types.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+#[cfg(feature = "embedded-hal")]
+pub mod hal;
 pub mod nexa;
 pub mod pulse;
 pub mod timing;
