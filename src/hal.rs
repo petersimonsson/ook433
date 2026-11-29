@@ -1,5 +1,8 @@
 //! Bit-banged transmission over `embedded-hal` traits.
 //!
+//! Requires the `embedded-hal` feature (`AsyncTransmitter` also needs
+//! `embedded-hal-async`).
+//!
 //! Connect the data input of an OOK transmitter module (FS1000A, STX882,
 //! …) to a GPIO and drive it with a pulse iterator such as
 //! [`NexaFrame::pulses`](crate::nexa::NexaFrame::pulses).

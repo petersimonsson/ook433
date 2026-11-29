@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.85"
 description = "no_std encoder/decoder for 433 MHz OOK remote-control protocols (Nexa / arctech self-learning)"
 license = "MIT OR Apache-2.0"
+readme = "README.md"
 keywords = ["no-std", "433mhz", "nexa", "rf", "embedded"]
 categories = ["no-std", "embedded", "encoding"]
 exclude = ["examples/rp2040"]

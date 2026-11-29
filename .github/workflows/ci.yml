@@ -33,6 +33,16 @@ jobs:
       - run: cargo build --target ${{ matrix.target }}
       - run: cargo build --target ${{ matrix.target }} --all-features
 
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85
+        with:
+          targets: thumbv6m-none-eabi
+      - run: cargo check --lib --all-features
+      - run: cargo build --lib --target thumbv6m-none-eabi --all-features
+
   interop:
     runs-on: ubuntu-latest
     env:
