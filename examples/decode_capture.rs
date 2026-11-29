@@ -63,8 +63,11 @@ fn describe(f: &NexaFrame) -> String {
         Command::Off => "off".to_string(),
         Command::Dim(level) => format!("dim {level}/15"),
     };
+    let extra = f
+        .extra()
+        .map_or(String::new(), |x| format!(" extra={x:#06b}"));
     format!(
-        "id=0x{:07x} unit={:<2} group={} {cmd}",
+        "id=0x{:07x} unit={:<2} group={} {cmd}{extra}",
         f.id(),
         f.unit(),
         if f.group() { 1 } else { 0 },

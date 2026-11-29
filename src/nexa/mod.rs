@@ -13,7 +13,8 @@
 //! | 1    | group          | `1` = applies to all units paired with this id   |
 //! | 1    | on/off         | sent as a special *dim marker* in dim frames     |
 //! | 4    | unit           | button/channel; mapping varies per brand         |
-//! | (4)  | dim level      | only in 36-bit (absolute dim) frames             |
+//! | (4)  | dim level      | in 36-bit frames with the dim marker, otherwise  |
+//! |      | / extra bits   | device-specific (e.g. Nexa LMST-606 sensors)     |
 //!
 //! # Air format
 //!
@@ -49,5 +50,5 @@ mod symbol;
 pub use decode::{CALIBRATION_RANGE_PCT, Decoder, Frames};
 pub use encode::{DEFAULT_REPEATS, EncodeError, Encoder, MAX_PULSES_PER_FRAME};
 pub use filter::RepeatFilter;
-pub use frame::{Command, DIM_MAX, FrameError, ID_MAX, NexaFrame, UNIT_MAX};
+pub use frame::{Command, DIM_MAX, EXTRA_MAX, FrameError, ID_MAX, NexaFrame, UNIT_MAX};
 pub use symbol::{Symbol, Symbols};

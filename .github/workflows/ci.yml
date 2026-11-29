@@ -33,6 +33,24 @@ jobs:
       - run: cargo build --target ${{ matrix.target }}
       - run: cargo build --target ${{ matrix.target }} --all-features
 
+  interop:
+    runs-on: ubuntu-latest
+    env:
+      RTL433_REV: "25.12"
+      RCSWITCH_INTEROP_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build rtl_433 ${{ env.RTL433_REV }}
+        run: |
+          git clone --depth 1 --branch "$RTL433_REV" https://github.com/merbanan/rtl_433.git /tmp/rtl_433
+          cmake -S /tmp/rtl_433 -B /tmp/rtl_433/build -DENABLE_RTLSDR=OFF -DENABLE_SOAPYSDR=OFF -DENABLE_OPENSSL=OFF
+          cmake --build /tmp/rtl_433/build -j"$(nproc)"
+          sudo cmake --install /tmp/rtl_433/build
+          rtl_433 -V
+      - run: scripts/fetch-interop.sh
+      - run: cargo test --test interop -- --nocapture
+
   example-rp2040:
     runs-on: ubuntu-latest
     defaults:

@@ -63,6 +63,7 @@ impl NexaFrame {
         Encoder {
             bits,
             len,
+            dim: self.is_dim(),
             timing,
             repeats_left: repeats,
             k: 0,
@@ -104,6 +105,7 @@ impl NexaFrame {
 pub struct Encoder {
     bits: u64,
     len: u8,
+    dim: bool,
     timing: Timing,
     /// Transmissions not yet finished, including the current one.
     repeats_left: u8,
@@ -124,7 +126,7 @@ impl Iterator for Encoder {
             self.low_phase = true;
             return Some(Pulse::high(self.timing.short_us()));
         }
-        let low = symbol_at(self.bits, self.len, self.k).low_us(&self.timing);
+        let low = symbol_at(self.bits, self.len, self.dim, self.k).low_us(&self.timing);
         self.low_phase = false;
         self.k += 1;
         if self.k == symbols_per_frame(self.len) {
@@ -163,27 +165,29 @@ mod tests {
         NexaFrame::new(id, unit, group, cmd).unwrap()
     }
 
-    /// Reference decoding of a symbol stream back to (bits, len), written
-    /// independently of `symbol_at`.
-    fn symbols_to_bits(syms: &[Symbol]) -> (u64, u8) {
+    /// Reference decoding of a symbol stream back to (bits, len, dim),
+    /// written independently of `symbol_at`.
+    fn symbols_to_bits(syms: &[Symbol]) -> (u64, u8, bool) {
         assert_eq!(syms.first(), Some(&Symbol::Sync));
         assert_eq!(syms.last(), Some(&Symbol::Pause));
         let body = &syms[1..syms.len() - 1];
         assert_eq!(body.len() % 2, 0);
         let mut bits = 0u64;
+        let mut dim = false;
         for (i, pair) in body.chunks(2).enumerate() {
             let b = match (pair[0], pair[1]) {
                 (Symbol::Long, Symbol::Short) => 1,
                 (Symbol::Short, Symbol::Long) => 0,
                 (Symbol::Short, Symbol::Short) => {
                     assert_eq!(i, NexaFrame::DIM_MARKER_INDEX as usize);
+                    dim = true;
                     0
                 }
                 other => panic!("invalid pair {other:?} at {i}"),
             };
             bits = (bits << 1) | b;
         }
-        (bits, (body.len() / 2) as u8)
+        (bits, (body.len() / 2) as u8, dim)
     }
 
     #[test]
@@ -198,11 +202,15 @@ mod tests {
             for id in [0, 1, 0x155_5555, ID_MAX] {
                 for unit in [0, 5, 15] {
                     for group in [false, true] {
-                        let f = frame(id, unit, group, cmd);
-                        let syms: Vec<_> = f.symbols().collect();
-                        assert_eq!(syms.len(), f.symbols().len());
-                        let (bits, len) = symbols_to_bits(&syms);
-                        assert_eq!(NexaFrame::from_bits(bits, len), Ok(f));
+                        let plain = frame(id, unit, group, cmd);
+                        let with_extra = plain.with_extra(unit ^ 0b1001).ok();
+                        for f in [Some(plain), with_extra].into_iter().flatten() {
+                            let syms: Vec<_> = f.symbols().collect();
+                            assert_eq!(syms.len(), f.symbols().len());
+                            let (bits, len, dim) = symbols_to_bits(&syms);
+                            assert_eq!(dim, f.is_dim());
+                            assert_eq!(NexaFrame::from_bits(bits, len, dim), Ok(f));
+                        }
                     }
                 }
             }

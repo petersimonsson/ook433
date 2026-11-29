@@ -81,8 +81,14 @@ pub(crate) const fn logical_bit(bit: bool) -> [Symbol; 2] {
     }
 }
 
-/// The physical pair that replaces the on/off bit in dim frames.
+/// The physical pair that replaces the on/off bit in dim frames, as sent by
+/// the encoder (matches the NewRemoteSwitch reference transmitter).
 pub(crate) const DIM_MARKER: [Symbol; 2] = [Symbol::Short, Symbol::Short];
+
+/// Alternative dim marker accepted by the decoder. rtl_433's KlikAanKlikUit
+/// decoder expects this form; no real device is known to send it, but
+/// accepting it costs nothing since the pair is otherwise invalid.
+pub(crate) const DIM_MARKER_ALT: [Symbol; 2] = [Symbol::Long, Symbol::Long];
 
 /// Number of symbols in one frame of `len` logical bits: sync + 2 per bit
 /// + pause.
@@ -91,9 +97,10 @@ pub(crate) const fn symbols_per_frame(len: u8) -> usize {
     2 * len as usize + 2
 }
 
-/// Symbol `k` (0-based) of a frame given its packed bits.
+/// Symbol `k` (0-based) of a frame given its packed bits and whether it is
+/// a dim frame.
 #[inline]
-pub(crate) const fn symbol_at(bits: u64, len: u8, k: usize) -> Symbol {
+pub(crate) const fn symbol_at(bits: u64, len: u8, dim: bool, k: usize) -> Symbol {
     let last = symbols_per_frame(len) - 1;
     if k == 0 {
         return Symbol::Sync;
@@ -103,7 +110,7 @@ pub(crate) const fn symbol_at(bits: u64, len: u8, k: usize) -> Symbol {
     }
     let p = k - 1;
     let i = p / 2;
-    let pair = if len == NexaFrame::BITS_DIM && i == NexaFrame::DIM_MARKER_INDEX as usize {
+    let pair = if dim && i == NexaFrame::DIM_MARKER_INDEX as usize {
         DIM_MARKER
     } else {
         logical_bit((bits >> (len as usize - 1 - i)) & 1 == 1)
@@ -116,13 +123,19 @@ pub(crate) const fn symbol_at(bits: u64, len: u8, k: usize) -> Symbol {
 pub struct Symbols {
     bits: u64,
     len: u8,
+    dim: bool,
     k: usize,
 }
 
 impl Symbols {
     pub(crate) const fn new(frame: &NexaFrame) -> Self {
         let (bits, len) = frame.to_bits();
-        Self { bits, len, k: 0 }
+        Self {
+            bits,
+            len,
+            dim: frame.is_dim(),
+            k: 0,
+        }
     }
 }
 
@@ -133,7 +146,7 @@ impl Iterator for Symbols {
         if self.k >= symbols_per_frame(self.len) {
             return None;
         }
-        let s = symbol_at(self.bits, self.len, self.k);
+        let s = symbol_at(self.bits, self.len, self.dim, self.k);
         self.k += 1;
         Some(s)
     }

@@ -8,6 +8,8 @@ pub const ID_MAX: u32 = (1 << 26) - 1;
 pub const UNIT_MAX: u8 = 0x0F;
 /// Largest valid absolute dim level (4 bits).
 pub const DIM_MAX: u8 = 0x0F;
+/// Largest valid [`NexaFrame::extra`] value (4 bits).
+pub const EXTRA_MAX: u8 = 0x0F;
 
 const ID_SHIFT: u32 = 6;
 const GROUP_BIT: u32 = 1 << 5;
@@ -36,6 +38,13 @@ pub enum FrameError {
     UnitOutOfRange,
     /// Dim level does not fit in 4 bits.
     DimLevelOutOfRange,
+    /// Extra bits do not fit in 4 bits.
+    ExtraOutOfRange,
+    /// Extra bits were given for a dim frame, whose trailing 4 bits are
+    /// the dim level.
+    ExtraOnDimFrame,
+    /// A dim marker in a 32-bit frame (dim frames carry a level).
+    DimMarkerWithoutLevel,
     /// Bit length is neither 32 nor 36.
     InvalidLength,
     /// Bits set above the given length.
@@ -48,6 +57,9 @@ impl fmt::Display for FrameError {
             Self::IdOutOfRange => "transmitter id exceeds 26 bits",
             Self::UnitOutOfRange => "unit exceeds 4 bits",
             Self::DimLevelOutOfRange => "dim level exceeds 4 bits",
+            Self::ExtraOutOfRange => "extra bits exceed 4 bits",
+            Self::ExtraOnDimFrame => "dim frames cannot carry extra bits",
+            Self::DimMarkerWithoutLevel => "dim marker in a 32-bit frame",
             Self::InvalidLength => "frame length must be 32 or 36 bits",
             Self::ExcessBits => "bits set beyond frame length",
         })
@@ -60,6 +72,10 @@ impl core::error::Error for FrameError {}
 ///
 /// Fields are validated on construction, so every `NexaFrame` can be
 /// transmitted as-is.
+///
+/// Frames are 32 bits, or 36 when four more bits follow the unit: the dim
+/// level of a [`Command::Dim`] frame, or device-specific [`extra`](Self::extra)
+/// bits on an on/off frame (the Nexa LMST-606 door sensor sends these).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct NexaFrame {
@@ -67,12 +83,14 @@ pub struct NexaFrame {
     unit: u8,
     group: bool,
     command: Command,
+    /// Trailing 4 bits of a 36-bit on/off frame.
+    extra: Option<u8>,
 }
 
 impl NexaFrame {
     /// Frame length in bits for on/off commands.
     pub const BITS: u8 = 32;
-    /// Frame length in bits for absolute dim commands.
+    /// Frame length in bits for dim frames and frames with extra bits.
     pub const BITS_DIM: u8 = 36;
     /// Index (from the MSB, 0-based) of the on/off bit, which is replaced
     /// by the dim marker in dim frames.
@@ -96,7 +114,27 @@ impl NexaFrame {
             unit,
             group,
             command,
+            extra: None,
         })
+    }
+
+    /// Returns this on/off frame with 4 extra trailing bits, making it 36
+    /// bits long. Their meaning is device specific.
+    pub const fn with_extra(mut self, extra: u8) -> Result<Self, FrameError> {
+        if self.is_dim() {
+            return Err(FrameError::ExtraOnDimFrame);
+        }
+        if extra > EXTRA_MAX {
+            return Err(FrameError::ExtraOutOfRange);
+        }
+        self.extra = Some(extra);
+        Ok(self)
+    }
+
+    /// The 4 extra trailing bits of a 36-bit on/off frame, if present.
+    #[inline]
+    pub const fn extra(&self) -> Option<u8> {
+        self.extra
     }
 
     /// 26-bit transmitter id.
@@ -135,7 +173,7 @@ impl NexaFrame {
     /// Number of logical bits this frame occupies on air: 32 or 36.
     #[inline]
     pub const fn bit_len(&self) -> u8 {
-        if self.is_dim() {
+        if self.is_dim() || self.extra.is_some() {
             Self::BITS_DIM
         } else {
             Self::BITS
@@ -145,56 +183,64 @@ impl NexaFrame {
     /// Packs the frame into its logical bits, right-aligned, MSB sent first.
     ///
     /// Returns `(bits, len)` with `len` = [`bit_len`](Self::bit_len). In dim
-    /// frames the on/off bit position (index [`DIM_MARKER_INDEX`](Self::DIM_MARKER_INDEX))
-    /// is transmitted as the dim marker instead; it is `0` in the returned
-    /// value.
+    /// frames ([`is_dim`](Self::is_dim)) the on/off bit position (index
+    /// [`DIM_MARKER_INDEX`](Self::DIM_MARKER_INDEX)) is transmitted as the
+    /// dim marker instead; it is `0` in the returned value.
     pub const fn to_bits(&self) -> (u64, u8) {
         let mut word = (self.id << ID_SHIFT) | self.unit as u32;
         if self.group {
             word |= GROUP_BIT;
         }
-        match self.command {
-            Command::On => {
-                word |= ON_BIT;
-                (word as u64, Self::BITS)
-            }
-            Command::Off => (word as u64, Self::BITS),
-            Command::Dim(level) => (((word as u64) << 4) | level as u64, Self::BITS_DIM),
+        if matches!(self.command, Command::On) {
+            word |= ON_BIT;
+        }
+        let tail = match (self.command, self.extra) {
+            (Command::Dim(level), _) => Some(level),
+            (_, extra) => extra,
+        };
+        match tail {
+            Some(t) => (((word as u64) << 4) | t as u64, Self::BITS_DIM),
+            None => (word as u64, Self::BITS),
         }
     }
 
     /// Unpacks logical bits as produced by [`to_bits`](Self::to_bits).
     ///
-    /// `len` selects the frame kind: 32 = on/off, 36 = absolute dim. For dim
-    /// frames the on/off bit is ignored (on air it is the dim marker, which
-    /// the decoder checks separately).
-    pub const fn from_bits(bits: u64, len: u8) -> Result<Self, FrameError> {
-        let (word, command) = match len {
-            Self::BITS => {
-                if bits >> Self::BITS != 0 {
-                    return Err(FrameError::ExcessBits);
-                }
-                let word = bits as u32;
+    /// `len` is 32 or 36. `dim_marker` says whether the on/off position
+    /// carried the dim marker on air: then the frame must be 36 bits, the
+    /// trailing 4 bits are the dim level and the on/off bit is ignored.
+    /// Otherwise the trailing 4 bits of a 36-bit frame are
+    /// [`extra`](Self::extra).
+    pub const fn from_bits(bits: u64, len: u8, dim_marker: bool) -> Result<Self, FrameError> {
+        if len != Self::BITS && len != Self::BITS_DIM {
+            return Err(FrameError::InvalidLength);
+        }
+        if bits >> len != 0 {
+            return Err(FrameError::ExcessBits);
+        }
+        let (word, tail) = if len == Self::BITS_DIM {
+            ((bits >> 4) as u32, Some((bits & 0x0F) as u8))
+        } else {
+            (bits as u32, None)
+        };
+        let (command, extra) = match (dim_marker, tail) {
+            (true, Some(level)) => (Command::Dim(level), None),
+            (true, None) => return Err(FrameError::DimMarkerWithoutLevel),
+            (false, extra) => {
                 let cmd = if word & ON_BIT != 0 {
                     Command::On
                 } else {
                     Command::Off
                 };
-                (word, cmd)
+                (cmd, extra)
             }
-            Self::BITS_DIM => {
-                if bits >> Self::BITS_DIM != 0 {
-                    return Err(FrameError::ExcessBits);
-                }
-                ((bits >> 4) as u32, Command::Dim((bits & 0x0F) as u8))
-            }
-            _ => return Err(FrameError::InvalidLength),
         };
         Ok(Self {
             id: word >> ID_SHIFT,
             unit: (word & UNIT_MASK) as u8,
             group: word & GROUP_BIT != 0,
             command,
+            extra,
         })
     }
 }
@@ -255,21 +301,57 @@ mod tests {
 
     #[test]
     fn from_bits_ignores_on_bit_in_dim_frames() {
-        let with = NexaFrame::from_bits(0x429 | (ON_BIT as u64) << 4, 36).unwrap();
-        let without = NexaFrame::from_bits(0x429, 36).unwrap();
+        let with = NexaFrame::from_bits(0x429 | (ON_BIT as u64) << 4, 36, true).unwrap();
+        let without = NexaFrame::from_bits(0x429, 36, true).unwrap();
         assert_eq!(with, without);
     }
 
     #[test]
     fn from_bits_errors() {
-        assert_eq!(NexaFrame::from_bits(0, 33), Err(FrameError::InvalidLength));
         assert_eq!(
-            NexaFrame::from_bits(1 << 32, 32),
+            NexaFrame::from_bits(0, 33, false),
+            Err(FrameError::InvalidLength)
+        );
+        assert_eq!(
+            NexaFrame::from_bits(1 << 32, 32, false),
             Err(FrameError::ExcessBits)
         );
         assert_eq!(
-            NexaFrame::from_bits(1 << 36, 36),
+            NexaFrame::from_bits(1 << 36, 36, false),
             Err(FrameError::ExcessBits)
+        );
+    }
+
+    #[test]
+    fn extra_bits() {
+        let f = NexaFrame::new(1, 2, false, Command::On)
+            .unwrap()
+            .with_extra(0b1010)
+            .unwrap();
+        assert_eq!(f.extra(), Some(0b1010));
+        assert_eq!(f.bit_len(), 36);
+        assert!(!f.is_dim());
+        // word = (1 << 6) | ON | 2 = 0x52, then << 4 | 0xA
+        assert_eq!(f.to_bits(), (0x52A, 36));
+        assert_eq!(NexaFrame::from_bits(0x52A, 36, false), Ok(f));
+        // The same bits with a dim marker are a dim frame.
+        let dim = NexaFrame::from_bits(0x52A, 36, true).unwrap();
+        assert_eq!(dim.command(), Command::Dim(0xA));
+        assert_eq!(dim.extra(), None);
+    }
+
+    #[test]
+    fn extra_errors() {
+        let on = NexaFrame::new(0, 0, false, Command::On).unwrap();
+        assert_eq!(
+            on.with_extra(EXTRA_MAX + 1),
+            Err(FrameError::ExtraOutOfRange)
+        );
+        let dim = NexaFrame::new(0, 0, false, Command::Dim(1)).unwrap();
+        assert_eq!(dim.with_extra(0), Err(FrameError::ExtraOnDimFrame));
+        assert_eq!(
+            NexaFrame::from_bits(0, 32, true),
+            Err(FrameError::DimMarkerWithoutLevel)
         );
     }
 
@@ -285,7 +367,11 @@ mod tests {
                     for group in [false, true] {
                         let f = NexaFrame::new(id, unit, group, cmd).unwrap();
                         let (bits, len) = f.to_bits();
-                        assert_eq!(NexaFrame::from_bits(bits, len), Ok(f));
+                        assert_eq!(NexaFrame::from_bits(bits, len, f.is_dim()), Ok(f));
+                        if let Ok(x) = f.with_extra(unit ^ 0b0101) {
+                            let (bits, len) = x.to_bits();
+                            assert_eq!(NexaFrame::from_bits(bits, len, false), Ok(x));
+                        }
                     }
                 }
             }

@@ -1,7 +1,7 @@
 //! Streaming pulse → frame decoding.
 
 use super::NexaFrame;
-use super::symbol::{DIM_MARKER, Symbol, pair_to_bit};
+use super::symbol::{DIM_MARKER, DIM_MARKER_ALT, Symbol, pair_to_bit};
 use crate::timing::within;
 use crate::{Pulse, Timing};
 
@@ -61,7 +61,9 @@ impl Partial {
         }
         let bit = match pair_to_bit(first, s) {
             Some(bit) => bit,
-            None if [first, s] == DIM_MARKER && self.count == NexaFrame::DIM_MARKER_INDEX => {
+            None if (matches!([first, s], DIM_MARKER | DIM_MARKER_ALT))
+                && self.count == NexaFrame::DIM_MARKER_INDEX =>
+            {
                 self.dim = true;
                 false
             }
@@ -75,8 +77,8 @@ impl Partial {
     /// Completes the frame at a pause.
     const fn finish(&self) -> Option<NexaFrame> {
         match (self.half, self.count, self.dim) {
-            (None, NexaFrame::BITS, false) | (None, NexaFrame::BITS_DIM, true) => {
-                match NexaFrame::from_bits(self.bits, self.count) {
+            (None, NexaFrame::BITS, false) | (None, NexaFrame::BITS_DIM, _) => {
+                match NexaFrame::from_bits(self.bits, self.count, self.dim) {
                     Ok(f) => Some(f),
                     Err(_) => None,
                 }
@@ -358,6 +360,9 @@ mod tests {
         for cmd in [Command::On, Command::Off, Command::Dim(0), Command::Dim(15)] {
             let f = frame(ID_MAX, 7, true, cmd);
             assert_eq!(decode_all(f.pulses(T, 1)), [f]);
+            if let Ok(x) = f.with_extra(0b0110) {
+                assert_eq!(decode_all(x.pulses(T, 1)), [x]);
+            }
         }
     }
 
@@ -418,12 +423,16 @@ mod tests {
     }
 
     #[test]
-    fn rejects_36_bits_without_dim_marker() {
+    fn decodes_36_bits_without_dim_marker_as_extra() {
+        // Real devices (Nexa LMST-606) send 36-bit on/off frames.
         let dim = frame(0, 0, false, Command::Dim(1));
         let mut l = lows(&dim);
         let i = 1 + 2 * NexaFrame::DIM_MARKER_INDEX as usize;
-        l[i] = 1250; // marker → logical 1
-        assert!(decode_all(from_lows(&l)).is_empty());
+        l[i] = 1250; // marker → logical 1 (on)
+        let expected = frame(0, 0, false, Command::On).with_extra(1).unwrap();
+        assert_eq!(decode_all(from_lows(&l)), [expected]);
+        // And the encoder produces exactly that waveform.
+        assert_eq!(from_lows(&l), expected.pulses(T, 1).collect::<Vec<_>>());
     }
 
     #[test]
@@ -557,5 +566,25 @@ mod tests {
         assert_eq!(out, Some(f));
         assert!(estimates[0] > 285, "{estimates:?}");
         assert!(*estimates.last().unwrap() < 255, "{estimates:?}");
+    }
+
+    #[test]
+    fn accepts_alternative_dim_marker() {
+        let f = frame(0x123_4567, 5, false, Command::Dim(11));
+        let mut l = lows(&f);
+        let i = 1 + 2 * NexaFrame::DIM_MARKER_INDEX as usize;
+        assert_eq!((l[i], l[i + 1]), (250, 250));
+        l[i] = 1250;
+        l[i + 1] = 1250;
+        assert_eq!(decode_all(from_lows(&l)), [f]);
+    }
+
+    #[test]
+    fn rejects_alternative_dim_marker_outside_its_slot() {
+        let f = frame(0, 0, false, Command::Dim(1));
+        let mut l = lows(&f);
+        l[1 + 2 * 3] = 1250;
+        l[2 + 2 * 3] = 1250;
+        assert!(decode_all(from_lows(&l)).is_empty());
     }
 }

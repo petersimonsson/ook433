@@ -1,7 +1,9 @@
 //! Property tests: encode → (jitter, noise) → decode.
 
 use proptest::prelude::*;
-use rcswitch::nexa::{Command, DIM_MAX, Decoder, ID_MAX, NexaFrame, RepeatFilter, UNIT_MAX};
+use rcswitch::nexa::{
+    Command, DIM_MAX, Decoder, EXTRA_MAX, ID_MAX, NexaFrame, RepeatFilter, UNIT_MAX,
+};
 use rcswitch::{Pulse, Timing};
 
 fn arb_command() -> impl Strategy<Value = Command> {
@@ -13,8 +15,20 @@ fn arb_command() -> impl Strategy<Value = Command> {
 }
 
 fn arb_frame() -> impl Strategy<Value = NexaFrame> {
-    (0..=ID_MAX, 0..=UNIT_MAX, any::<bool>(), arb_command())
-        .prop_map(|(id, unit, group, cmd)| NexaFrame::new(id, unit, group, cmd).unwrap())
+    (
+        0..=ID_MAX,
+        0..=UNIT_MAX,
+        any::<bool>(),
+        arb_command(),
+        prop::option::of(0..=EXTRA_MAX),
+    )
+        .prop_map(|(id, unit, group, cmd, extra)| {
+            let f = NexaFrame::new(id, unit, group, cmd).unwrap();
+            match extra {
+                Some(x) if !f.is_dim() => f.with_extra(x).unwrap(),
+                _ => f,
+            }
+        })
 }
 
 /// Scales each pulse by its own factor in `1 ± pct`, given per-mille offsets.
