@@ -42,10 +42,12 @@
 
 mod decode;
 mod encode;
+mod filter;
 mod frame;
 mod symbol;
 
-pub use decode::{Decoder, Frames};
+pub use decode::{CALIBRATION_RANGE_PCT, Decoder, Frames};
 pub use encode::{DEFAULT_REPEATS, EncodeError, Encoder, MAX_PULSES_PER_FRAME};
+pub use filter::RepeatFilter;
 pub use frame::{Command, DIM_MAX, FrameError, ID_MAX, NexaFrame, UNIT_MAX};
 pub use symbol::{Symbol, Symbols};

@@ -1,7 +1,7 @@
 //! Property tests: encode → (jitter, noise) → decode.
 
 use proptest::prelude::*;
-use rcswitch::nexa::{Command, DIM_MAX, Decoder, ID_MAX, NexaFrame, UNIT_MAX};
+use rcswitch::nexa::{Command, DIM_MAX, Decoder, ID_MAX, NexaFrame, RepeatFilter, UNIT_MAX};
 use rcswitch::{Pulse, Timing};
 
 fn arb_command() -> impl Strategy<Value = Command> {
@@ -64,7 +64,7 @@ proptest! {
         prop_assert_eq!(decode(Timing::NEXA, p), vec![f; 3]);
     }
 
-    /// Transmitter T anywhere in 230–270 µs plus ±10 % per-pulse jitter,
+    /// Without calibration: transmitter T anywhere in 230–270 µs plus ±10 % per-pulse jitter,
     /// decoded with the default 250 µs timing.
     #[test]
     fn roundtrip_with_clock_drift(
@@ -75,6 +75,41 @@ proptest! {
         let tx = Timing { t_us, ..Timing::NEXA };
         let p = jitter(f.pulses(tx, 2), &offsets);
         prop_assert_eq!(decode(Timing::NEXA, p), vec![f; 2]);
+    }
+
+    /// With calibration: transmitter T anywhere in 170–340 µs plus ±8 %
+    /// per-pulse jitter.
+    #[test]
+    fn calibrated_roundtrip_with_clock_offset(
+        f in arb_frame(),
+        t_us in 170u16..=340,
+        offsets in prop::collection::vec(-80i32..=80, 1..200),
+    ) {
+        let tx = Timing { t_us, ..Timing::NEXA };
+        let p = jitter(f.pulses(tx, 2), &offsets);
+        let got: Vec<_> = Decoder::new(Timing::NEXA).with_calibration(true).decode(p).collect();
+        prop_assert_eq!(got, vec![f; 2]);
+    }
+
+    /// Calibrated decoding is as noise-robust as fixed decoding.
+    #[test]
+    fn calibrated_noise_around_frames(f in arb_frame(), before in arb_noise(), after in arb_noise()) {
+        let p: Vec<Pulse> = before.into_iter().chain(f.pulses(Timing::NEXA, 3)).chain(after).collect();
+        let got: Vec<_> = Decoder::new(Timing::NEXA).with_calibration(true).decode(p).collect();
+        prop_assert_eq!(got, vec![f; 3]);
+    }
+
+    /// The repeat filter reports a jittered, noisy 5-repeat burst exactly once.
+    #[test]
+    fn filter_one_frame_per_burst(
+        f in arb_frame(),
+        before in arb_noise(),
+        offsets in prop::collection::vec(-150i32..=150, 1..200),
+    ) {
+        let burst = jitter(f.pulses(Timing::NEXA, 5), &offsets);
+        let mut rx = RepeatFilter::new(Decoder::new(Timing::NEXA));
+        let got: Vec<_> = before.into_iter().chain(burst).filter_map(|p| rx.feed_pulse(p)).collect();
+        prop_assert_eq!(got, vec![f]);
     }
 
     /// Noise before, between and after transmissions loses no repeats and
