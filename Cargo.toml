@@ -1,0 +1,20 @@
+[package]
+name = "rcswitch-rs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "no_std encoder/decoder for 433 MHz OOK remote-control protocols (Nexa / arctech self-learning)"
+license = "MIT OR Apache-2.0"
+keywords = ["no-std", "433mhz", "nexa", "rf", "embedded"]
+categories = ["no-std", "embedded", "encoding"]
+
+[lib]
+name = "rcswitch"
+
+[features]
+default = []
+## Derive `defmt::Format` for public types.
+defmt = ["dep:defmt"]
+
+[dependencies]
+defmt = { version = "1", optional = true }
