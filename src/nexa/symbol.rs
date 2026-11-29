@@ -35,6 +35,34 @@ impl Symbol {
     pub const fn low_us(self, timing: &Timing) -> u32 {
         timing.us(self.low_multiple(timing))
     }
+
+    /// Classifies a received low duration, within the timing's tolerance.
+    ///
+    /// Returns `None` for durations that match no symbol.
+    pub const fn classify_low(duration_us: u32, timing: &Timing) -> Option<Self> {
+        if timing.matches(duration_us, 1) {
+            Some(Self::Short)
+        } else if timing.matches(duration_us, timing.long) {
+            Some(Self::Long)
+        } else if timing.matches(duration_us, timing.sync) {
+            Some(Self::Sync)
+        } else if timing.is_pause(duration_us) {
+            Some(Self::Pause)
+        } else {
+            None
+        }
+    }
+}
+
+/// Inverse of [`logical_bit`]: the logical bit of a physical pair, or
+/// `None` for pairs that are not a valid bit (including the dim marker).
+#[inline]
+pub(crate) const fn pair_to_bit(first: Symbol, second: Symbol) -> Option<bool> {
+    match (first, second) {
+        (Symbol::Long, Symbol::Short) => Some(true),
+        (Symbol::Short, Symbol::Long) => Some(false),
+        _ => None,
+    }
 }
 
 /// Physical encoding of a logical bit.

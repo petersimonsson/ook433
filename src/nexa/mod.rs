@@ -40,10 +40,12 @@
 //! assert_eq!(n, 660);
 //! ```
 
+mod decode;
 mod encode;
 mod frame;
 mod symbol;
 
+pub use decode::{Decoder, Frames};
 pub use encode::{DEFAULT_REPEATS, EncodeError, Encoder, MAX_PULSES_PER_FRAME};
 pub use frame::{Command, DIM_MAX, FrameError, ID_MAX, NexaFrame, UNIT_MAX};
 pub use symbol::{Symbol, Symbols};
