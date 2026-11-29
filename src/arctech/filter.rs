@@ -1,6 +1,6 @@
 //! One frame per button press.
 
-use super::{Decoder, NexaFrame};
+use super::{Decoder, Frame};
 use crate::Pulse;
 
 /// Wraps a [`Decoder`] and turns bursts of identical repeats into a single
@@ -19,12 +19,12 @@ use crate::Pulse;
 /// same button twice within `max_gap_us` is reported once.
 ///
 /// ```
-/// use rcswitch::{Timing, nexa::{Command, Decoder, NexaFrame, RepeatFilter}};
+/// use ook433::{Timing, arctech::{Command, Decoder, Frame, RepeatFilter}};
 ///
-/// let sent = NexaFrame::new(42, 3, false, Command::On).unwrap();
-/// let mut rx = RepeatFilter::new(Decoder::new(Timing::NEXA));
+/// let sent = Frame::new(42, 3, false, Command::On).unwrap();
+/// let mut rx = RepeatFilter::new(Decoder::new(Timing::ARCTECH));
 /// let frames: Vec<_> = sent
-///     .pulses(Timing::NEXA, 5)
+///     .pulses(Timing::ARCTECH, 5)
 ///     .filter_map(|p| rx.feed_pulse(p))
 ///     .collect();
 /// assert_eq!(frames, [sent]);
@@ -34,7 +34,7 @@ pub struct RepeatFilter {
     decoder: Decoder,
     min_repeats: u8,
     max_gap_us: u32,
-    last: Option<NexaFrame>,
+    last: Option<Frame>,
     /// Copies of `last` in the current burst, saturating at `min_repeats`.
     count: u8,
     /// Time since `last` was received.
@@ -93,14 +93,14 @@ impl RepeatFilter {
 
     /// Feeds one [`Pulse`]. See [`feed`](Self::feed).
     #[inline]
-    pub fn feed_pulse(&mut self, pulse: Pulse) -> Option<NexaFrame> {
+    pub fn feed_pulse(&mut self, pulse: Pulse) -> Option<Frame> {
         self.feed(pulse.level, pulse.duration_us)
     }
 
     /// Feeds the receiver output having been at `level` for `duration_us`.
     ///
     /// Returns a frame when it has been confirmed by enough repeats.
-    pub fn feed(&mut self, level: bool, duration_us: u32) -> Option<NexaFrame> {
+    pub fn feed(&mut self, level: bool, duration_us: u32) -> Option<Frame> {
         self.since_last_us = self.since_last_us.saturating_add(duration_us);
         let frame = self.decoder.feed(level, duration_us)?;
 
@@ -125,18 +125,18 @@ impl RepeatFilter {
 mod tests {
     use super::*;
     use crate::Timing;
-    use crate::nexa::Command;
+    use crate::arctech::Command;
 
     extern crate std;
     use std::vec::Vec;
 
-    const T: Timing = Timing::NEXA;
+    const T: Timing = Timing::ARCTECH;
 
-    fn frame(id: u32, cmd: Command) -> NexaFrame {
-        NexaFrame::new(id, 1, false, cmd).unwrap()
+    fn frame(id: u32, cmd: Command) -> Frame {
+        Frame::new(id, 1, false, cmd).unwrap()
     }
 
-    fn run(filter: RepeatFilter, pulses: impl IntoIterator<Item = Pulse>) -> Vec<NexaFrame> {
+    fn run(filter: RepeatFilter, pulses: impl IntoIterator<Item = Pulse>) -> Vec<Frame> {
         let mut filter = filter;
         pulses
             .into_iter()

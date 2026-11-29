@@ -1,5 +1,5 @@
 [package]
-name = "rcswitch-rs"
+name = "ook433"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
@@ -9,9 +9,6 @@ readme = "README.md"
 keywords = ["no-std", "433mhz", "nexa", "rf", "embedded"]
 categories = ["no-std", "embedded", "encoding"]
 exclude = ["examples/rp2040"]
-
-[lib]
-name = "rcswitch"
 
 [features]
 default = []

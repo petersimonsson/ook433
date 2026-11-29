@@ -1,6 +1,6 @@
 //! On-air symbols and the logical-bit ↔ physical-bit mapping.
 
-use super::NexaFrame;
+use super::Frame;
 use crate::Timing;
 
 /// One on-air symbol: a high pulse of `T` followed by a low pulse whose
@@ -110,7 +110,7 @@ pub(crate) const fn symbol_at(bits: u64, len: u8, dim: bool, k: usize) -> Symbol
     }
     let p = k - 1;
     let i = p / 2;
-    let pair = if dim && i == NexaFrame::DIM_MARKER_INDEX as usize {
+    let pair = if dim && i == Frame::DIM_MARKER_INDEX as usize {
         DIM_MARKER
     } else {
         logical_bit((bits >> (len as usize - 1 - i)) & 1 == 1)
@@ -118,7 +118,7 @@ pub(crate) const fn symbol_at(bits: u64, len: u8, dim: bool, k: usize) -> Symbol
     pair[p % 2]
 }
 
-/// Iterator over the symbols of a single frame. See [`NexaFrame::symbols`].
+/// Iterator over the symbols of a single frame. See [`Frame::symbols`].
 #[derive(Debug, Clone)]
 pub struct Symbols {
     bits: u64,
@@ -128,7 +128,7 @@ pub struct Symbols {
 }
 
 impl Symbols {
-    pub(crate) const fn new(frame: &NexaFrame) -> Self {
+    pub(crate) const fn new(frame: &Frame) -> Self {
         let (bits, len) = frame.to_bits();
         Self {
             bits,

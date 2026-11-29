@@ -20,10 +20,10 @@ pub struct Timing {
 }
 
 impl Timing {
-    /// Typical Nexa timing: `T` = 250 µs, long = 5T, sync = 10T, pause = 40T,
+    /// Typical arctech timing: `T` = 250 µs, long = 5T, sync = 10T, pause = 40T,
     /// with ±30 % receive tolerance (the widest that keeps long
     /// and sync windows disjoint).
-    pub const NEXA: Self = Self {
+    pub const ARCTECH: Self = Self {
         t_us: 250,
         long: 5,
         sync: 10,
@@ -81,7 +81,7 @@ impl Timing {
 
 impl Default for Timing {
     fn default() -> Self {
-        Self::NEXA
+        Self::ARCTECH
     }
 }
 
@@ -100,8 +100,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nexa_durations() {
-        let t = Timing::NEXA;
+    fn arctech_durations() {
+        let t = Timing::ARCTECH;
         assert_eq!(t.short_us(), 250);
         assert_eq!(t.long_us(), 1250);
         assert_eq!(t.sync_us(), 2500);
@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn classification_is_unambiguous_at_default_tolerance() {
-        let t = Timing::NEXA;
+        let t = Timing::ARCTECH;
         // A short low must never also look like a long or a sync, etc.
         for d in 0..20_000u32 {
             let hits = [t.matches(d, 1), t.matches(d, t.long), t.matches(d, t.sync)]
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn pause_detection() {
-        let t = Timing::NEXA;
+        let t = Timing::ARCTECH;
         assert!(t.is_pause(10_000));
         assert!(t.is_pause(7_000));
         assert!(!t.is_pause(6_999));

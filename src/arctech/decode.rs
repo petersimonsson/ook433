@@ -1,6 +1,6 @@
 //! Streaming pulse → frame decoding.
 
-use super::NexaFrame;
+use super::Frame;
 use super::symbol::{DIM_MARKER, DIM_MARKER_ALT, Symbol, pair_to_bit};
 use crate::timing::within;
 use crate::{Pulse, Timing};
@@ -17,7 +17,7 @@ struct Partial {
     count: u8,
     /// First half of the current logical bit, if received.
     half: Option<Symbol>,
-    /// A dim marker was seen at [`NexaFrame::DIM_MARKER_INDEX`].
+    /// A dim marker was seen at [`Frame::DIM_MARKER_INDEX`].
     dim: bool,
     /// Total duration of all symbols so far (sync included), for
     /// estimating `T`.
@@ -56,13 +56,13 @@ impl Partial {
             self.half = Some(s);
             return Some(self);
         };
-        if self.count >= NexaFrame::BITS_DIM {
+        if self.count >= Frame::BITS_DIM {
             return None;
         }
         let bit = match pair_to_bit(first, s) {
             Some(bit) => bit,
             None if (matches!([first, s], DIM_MARKER | DIM_MARKER_ALT))
-                && self.count == NexaFrame::DIM_MARKER_INDEX =>
+                && self.count == Frame::DIM_MARKER_INDEX =>
             {
                 self.dim = true;
                 false
@@ -75,10 +75,10 @@ impl Partial {
     }
 
     /// Completes the frame at a pause.
-    const fn finish(&self) -> Option<NexaFrame> {
+    const fn finish(&self) -> Option<Frame> {
         match (self.half, self.count, self.dim) {
-            (None, NexaFrame::BITS, false) | (None, NexaFrame::BITS_DIM, _) => {
-                match NexaFrame::from_bits(self.bits, self.count, self.dim) {
+            (None, Frame::BITS, false) | (None, Frame::BITS_DIM, _) => {
+                match Frame::from_bits(self.bits, self.count, self.dim) {
                     Ok(f) => Some(f),
                     Err(_) => None,
                 }
@@ -88,7 +88,7 @@ impl Partial {
     }
 }
 
-/// Streaming Nexa decoder.
+/// Streaming arctech decoder.
 ///
 /// Feed it the duration of every level the receiver output holds, e.g.
 /// measured between GPIO edges, and it returns a frame each time one
@@ -121,12 +121,12 @@ impl Partial {
 /// timeout once the line has been low for [`Timing::pause_us`].
 ///
 /// ```
-/// use rcswitch::{Timing, nexa::{Command, Decoder, NexaFrame}};
+/// use ook433::{Timing, arctech::{Command, Decoder, Frame}};
 ///
-/// let sent = NexaFrame::new(42, 3, false, Command::On).unwrap();
-/// let mut decoder = Decoder::new(Timing::NEXA);
+/// let sent = Frame::new(42, 3, false, Command::On).unwrap();
+/// let mut decoder = Decoder::new(Timing::ARCTECH);
 /// let mut received = None;
-/// for pulse in sent.pulses(Timing::NEXA, 1) {
+/// for pulse in sent.pulses(Timing::ARCTECH, 1) {
 ///     if let Some(frame) = decoder.feed(pulse.level, pulse.duration_us) {
 ///         received = Some(frame);
 ///     }
@@ -194,14 +194,14 @@ impl Decoder {
 
     /// Feeds one [`Pulse`]. See [`feed`](Self::feed).
     #[inline]
-    pub fn feed_pulse(&mut self, pulse: Pulse) -> Option<NexaFrame> {
+    pub fn feed_pulse(&mut self, pulse: Pulse) -> Option<Frame> {
         self.feed(pulse.level, pulse.duration_us)
     }
 
     /// Feeds the receiver output having been at `level` for `duration_us`.
     ///
     /// Returns a frame when this pulse completes one.
-    pub fn feed(&mut self, level: bool, duration_us: u32) -> Option<NexaFrame> {
+    pub fn feed(&mut self, level: bool, duration_us: u32) -> Option<Frame> {
         if level {
             self.last_high = Some(duration_us);
             if let Some(p) = &self.state {
@@ -289,7 +289,7 @@ impl Decoder {
 
 impl Default for Decoder {
     fn default() -> Self {
-        Self::new(Timing::NEXA)
+        Self::new(Timing::ARCTECH)
     }
 }
 
@@ -301,9 +301,9 @@ pub struct Frames<I> {
 }
 
 impl<I: Iterator<Item = Pulse>> Iterator for Frames<I> {
-    type Item = NexaFrame;
+    type Item = Frame;
 
-    fn next(&mut self) -> Option<NexaFrame> {
+    fn next(&mut self) -> Option<Frame> {
         self.pulses
             .by_ref()
             .find_map(|p| self.decoder.feed_pulse(p))
@@ -313,20 +313,20 @@ impl<I: Iterator<Item = Pulse>> Iterator for Frames<I> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nexa::{Command, ID_MAX};
+    use crate::arctech::{Command, ID_MAX};
 
     extern crate std;
     use std::vec::Vec;
 
-    const T: Timing = Timing::NEXA;
+    const T: Timing = Timing::ARCTECH;
 
-    fn frame(id: u32, unit: u8, group: bool, cmd: Command) -> NexaFrame {
-        NexaFrame::new(id, unit, group, cmd).unwrap()
+    fn frame(id: u32, unit: u8, group: bool, cmd: Command) -> Frame {
+        Frame::new(id, unit, group, cmd).unwrap()
     }
 
     /// Decodes with and without calibration; both must agree on nominal
     /// input.
-    fn decode_all(pulses: impl IntoIterator<Item = Pulse>) -> Vec<NexaFrame> {
+    fn decode_all(pulses: impl IntoIterator<Item = Pulse>) -> Vec<Frame> {
         let pulses: Vec<_> = pulses.into_iter().collect();
         let fixed: Vec<_> = Decoder::new(T).decode(pulses.iter().copied()).collect();
         let calibrated: Vec<_> = Decoder::new(T)
@@ -337,7 +337,7 @@ mod tests {
         fixed
     }
 
-    fn decode_with(timing: Timing, calibrate: bool, f: &NexaFrame, tx: Timing) -> Vec<NexaFrame> {
+    fn decode_with(timing: Timing, calibrate: bool, f: &Frame, tx: Timing) -> Vec<Frame> {
         Decoder::new(timing)
             .with_calibration(calibrate)
             .decode(f.pulses(tx, 2))
@@ -345,7 +345,7 @@ mod tests {
     }
 
     /// Low durations (µs) of a frame's symbols, for building malformed input.
-    fn lows(f: &NexaFrame) -> Vec<u32> {
+    fn lows(f: &Frame) -> Vec<u32> {
         f.symbols().map(|s| s.low_us(&T)).collect()
     }
 
@@ -416,7 +416,7 @@ mod tests {
     fn rejects_dim_marker_in_32_bit_frame() {
         let f = frame(0, 0, false, Command::On);
         let mut l = lows(&f);
-        let i = 1 + 2 * NexaFrame::DIM_MARKER_INDEX as usize;
+        let i = 1 + 2 * Frame::DIM_MARKER_INDEX as usize;
         l[i] = 250;
         l[i + 1] = 250;
         assert!(decode_all(from_lows(&l)).is_empty());
@@ -427,7 +427,7 @@ mod tests {
         // Real devices (Nexa LMST-606) send 36-bit on/off frames.
         let dim = frame(0, 0, false, Command::Dim(1));
         let mut l = lows(&dim);
-        let i = 1 + 2 * NexaFrame::DIM_MARKER_INDEX as usize;
+        let i = 1 + 2 * Frame::DIM_MARKER_INDEX as usize;
         l[i] = 1250; // marker → logical 1 (on)
         let expected = frame(0, 0, false, Command::On).with_extra(1).unwrap();
         assert_eq!(decode_all(from_lows(&l)), [expected]);
@@ -572,7 +572,7 @@ mod tests {
     fn accepts_alternative_dim_marker() {
         let f = frame(0x123_4567, 5, false, Command::Dim(11));
         let mut l = lows(&f);
-        let i = 1 + 2 * NexaFrame::DIM_MARKER_INDEX as usize;
+        let i = 1 + 2 * Frame::DIM_MARKER_INDEX as usize;
         assert_eq!((l[i], l[i + 1]), (250, 250));
         l[i] = 1250;
         l[i + 1] = 1250;

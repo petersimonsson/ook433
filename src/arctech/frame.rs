@@ -1,4 +1,4 @@
-//! Nexa frame data model and bit packing.
+//! Arctech frame data model and bit packing.
 
 use core::fmt;
 
@@ -8,7 +8,7 @@ pub const ID_MAX: u32 = (1 << 26) - 1;
 pub const UNIT_MAX: u8 = 0x0F;
 /// Largest valid absolute dim level (4 bits).
 pub const DIM_MAX: u8 = 0x0F;
-/// Largest valid [`NexaFrame::extra`] value (4 bits).
+/// Largest valid [`Frame::extra`] value (4 bits).
 pub const EXTRA_MAX: u8 = 0x0F;
 
 const ID_SHIFT: u32 = 6;
@@ -68,9 +68,9 @@ impl fmt::Display for FrameError {
 
 impl core::error::Error for FrameError {}
 
-/// A decoded/encodable Nexa frame.
+/// A decoded/encodable arctech frame.
 ///
-/// Fields are validated on construction, so every `NexaFrame` can be
+/// Fields are validated on construction, so every `Frame` can be
 /// transmitted as-is.
 ///
 /// Frames are 32 bits, or 36 when four more bits follow the unit: the dim
@@ -78,7 +78,7 @@ impl core::error::Error for FrameError {}
 /// bits on an on/off frame (the Nexa LMST-606 door sensor sends these).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct NexaFrame {
+pub struct Frame {
     id: u32,
     unit: u8,
     group: bool,
@@ -87,7 +87,7 @@ pub struct NexaFrame {
     extra: Option<u8>,
 }
 
-impl NexaFrame {
+impl Frame {
     /// Frame length in bits for on/off commands.
     pub const BITS: u8 = 32;
     /// Frame length in bits for dim frames and frames with extra bits.
@@ -252,30 +252,30 @@ mod tests {
     #[test]
     fn rejects_out_of_range() {
         assert_eq!(
-            NexaFrame::new(ID_MAX + 1, 0, false, Command::On),
+            Frame::new(ID_MAX + 1, 0, false, Command::On),
             Err(FrameError::IdOutOfRange)
         );
         assert_eq!(
-            NexaFrame::new(0, UNIT_MAX + 1, false, Command::On),
+            Frame::new(0, UNIT_MAX + 1, false, Command::On),
             Err(FrameError::UnitOutOfRange)
         );
         assert_eq!(
-            NexaFrame::new(0, 0, false, Command::Dim(DIM_MAX + 1)),
+            Frame::new(0, 0, false, Command::Dim(DIM_MAX + 1)),
             Err(FrameError::DimLevelOutOfRange)
         );
-        assert!(NexaFrame::new(ID_MAX, UNIT_MAX, true, Command::Dim(DIM_MAX)).is_ok());
+        assert!(Frame::new(ID_MAX, UNIT_MAX, true, Command::Dim(DIM_MAX)).is_ok());
     }
 
     #[test]
     fn known_layout_on() {
         // id = all ones, group = 0, on = 1, unit = 0b1010
-        let f = NexaFrame::new(ID_MAX, 0b1010, false, Command::On).unwrap();
+        let f = Frame::new(ID_MAX, 0b1010, false, Command::On).unwrap();
         assert_eq!(f.to_bits(), (0xFFFF_FFDA, 32));
     }
 
     #[test]
     fn known_layout_fields() {
-        let f = NexaFrame::new(0x123_4567, 3, true, Command::Off).unwrap();
+        let f = Frame::new(0x123_4567, 3, true, Command::Off).unwrap();
         let (bits, len) = f.to_bits();
         assert_eq!(len, 32);
         assert_eq!(bits >> 6, 0x123_4567);
@@ -286,7 +286,7 @@ mod tests {
 
     #[test]
     fn known_layout_dim() {
-        let f = NexaFrame::new(1, 2, false, Command::Dim(9)).unwrap();
+        let f = Frame::new(1, 2, false, Command::Dim(9)).unwrap();
         // word = (1 << 6) | 2 = 0x42, then << 4 | 9
         assert_eq!(f.to_bits(), (0x429, 36));
         assert!(f.is_dim());
@@ -296,35 +296,35 @@ mod tests {
     #[test]
     fn dim_marker_index_is_on_bit() {
         // MSB index 27 of a 32-bit word is bit 4 from the LSB.
-        assert_eq!(1u32 << (31 - NexaFrame::DIM_MARKER_INDEX as u32), ON_BIT);
+        assert_eq!(1u32 << (31 - Frame::DIM_MARKER_INDEX as u32), ON_BIT);
     }
 
     #[test]
     fn from_bits_ignores_on_bit_in_dim_frames() {
-        let with = NexaFrame::from_bits(0x429 | (ON_BIT as u64) << 4, 36, true).unwrap();
-        let without = NexaFrame::from_bits(0x429, 36, true).unwrap();
+        let with = Frame::from_bits(0x429 | (ON_BIT as u64) << 4, 36, true).unwrap();
+        let without = Frame::from_bits(0x429, 36, true).unwrap();
         assert_eq!(with, without);
     }
 
     #[test]
     fn from_bits_errors() {
         assert_eq!(
-            NexaFrame::from_bits(0, 33, false),
+            Frame::from_bits(0, 33, false),
             Err(FrameError::InvalidLength)
         );
         assert_eq!(
-            NexaFrame::from_bits(1 << 32, 32, false),
+            Frame::from_bits(1 << 32, 32, false),
             Err(FrameError::ExcessBits)
         );
         assert_eq!(
-            NexaFrame::from_bits(1 << 36, 36, false),
+            Frame::from_bits(1 << 36, 36, false),
             Err(FrameError::ExcessBits)
         );
     }
 
     #[test]
     fn extra_bits() {
-        let f = NexaFrame::new(1, 2, false, Command::On)
+        let f = Frame::new(1, 2, false, Command::On)
             .unwrap()
             .with_extra(0b1010)
             .unwrap();
@@ -333,24 +333,24 @@ mod tests {
         assert!(!f.is_dim());
         // word = (1 << 6) | ON | 2 = 0x52, then << 4 | 0xA
         assert_eq!(f.to_bits(), (0x52A, 36));
-        assert_eq!(NexaFrame::from_bits(0x52A, 36, false), Ok(f));
+        assert_eq!(Frame::from_bits(0x52A, 36, false), Ok(f));
         // The same bits with a dim marker are a dim frame.
-        let dim = NexaFrame::from_bits(0x52A, 36, true).unwrap();
+        let dim = Frame::from_bits(0x52A, 36, true).unwrap();
         assert_eq!(dim.command(), Command::Dim(0xA));
         assert_eq!(dim.extra(), None);
     }
 
     #[test]
     fn extra_errors() {
-        let on = NexaFrame::new(0, 0, false, Command::On).unwrap();
+        let on = Frame::new(0, 0, false, Command::On).unwrap();
         assert_eq!(
             on.with_extra(EXTRA_MAX + 1),
             Err(FrameError::ExtraOutOfRange)
         );
-        let dim = NexaFrame::new(0, 0, false, Command::Dim(1)).unwrap();
+        let dim = Frame::new(0, 0, false, Command::Dim(1)).unwrap();
         assert_eq!(dim.with_extra(0), Err(FrameError::ExtraOnDimFrame));
         assert_eq!(
-            NexaFrame::from_bits(0, 32, true),
+            Frame::from_bits(0, 32, true),
             Err(FrameError::DimMarkerWithoutLevel)
         );
     }
@@ -365,12 +365,12 @@ mod tests {
             for &id in &ids {
                 for unit in 0..=UNIT_MAX {
                     for group in [false, true] {
-                        let f = NexaFrame::new(id, unit, group, cmd).unwrap();
+                        let f = Frame::new(id, unit, group, cmd).unwrap();
                         let (bits, len) = f.to_bits();
-                        assert_eq!(NexaFrame::from_bits(bits, len, f.is_dim()), Ok(f));
+                        assert_eq!(Frame::from_bits(bits, len, f.is_dim()), Ok(f));
                         if let Ok(x) = f.with_extra(unit ^ 0b0101) {
                             let (bits, len) = x.to_bits();
-                            assert_eq!(NexaFrame::from_bits(bits, len, false), Ok(x));
+                            assert_eq!(Frame::from_bits(bits, len, false), Ok(x));
                         }
                     }
                 }

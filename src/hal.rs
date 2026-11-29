@@ -5,14 +5,14 @@
 //!
 //! Connect the data input of an OOK transmitter module (FS1000A, STX882,
 //! …) to a GPIO and drive it with a pulse iterator such as
-//! [`NexaFrame::pulses`](crate::nexa::NexaFrame::pulses).
+//! [`Frame::pulses`](crate::arctech::Frame::pulses).
 //!
 //! The waveform is only as accurate as the delay. Interrupts that fire
 //! mid-transmission stretch pulses; the decoders tolerate ±30 % (≈75 µs on
 //! a 250 µs short pulse), so brief interrupts are fine, but long ones may
 //! need to be masked for the ≈80 ms a frame takes. On MCUs with suitable
 //! peripherals (RP2040 PIO, ESP32 RMT, nRF PWM sequences),
-//! [`NexaFrame::encode_into`](crate::nexa::NexaFrame::encode_into) and DMA
+//! [`Frame::encode_into`](crate::arctech::Frame::encode_into) and DMA
 //! give exact timing without CPU involvement.
 
 use embedded_hal::delay::DelayNs;
@@ -37,11 +37,11 @@ fn set<P: OutputPin>(pin: &mut P, level: bool) -> Result<(), P::Error> {
 /// # }
 /// # struct Delay; impl embedded_hal::delay::DelayNs for Delay { fn delay_ns(&mut self, _: u32) {} }
 /// # let (pin, delay) = (Pin, Delay);
-/// use rcswitch::{Timing, hal::Transmitter, nexa::{Command, NexaFrame, DEFAULT_REPEATS}};
+/// use ook433::{Timing, hal::Transmitter, arctech::{Command, Frame, DEFAULT_REPEATS}};
 ///
 /// let mut tx = Transmitter::new(pin, delay);
-/// let frame = NexaFrame::new(0x123_4567, 0, false, Command::On).unwrap();
-/// tx.send(frame.pulses(Timing::NEXA, DEFAULT_REPEATS))?;
+/// let frame = Frame::new(0x123_4567, 0, false, Command::On).unwrap();
+/// tx.send(frame.pulses(Timing::ARCTECH, DEFAULT_REPEATS))?;
 /// # Ok::<(), Infallible>(())
 /// ```
 #[derive(Debug)]
@@ -121,7 +121,7 @@ impl<P: OutputPin, D: embedded_hal_async::delay::DelayNs> AsyncTransmitter<P, D>
 mod tests {
     use super::*;
     use crate::Timing;
-    use crate::nexa::{Command, NexaFrame};
+    use crate::arctech::{Command, Frame};
 
     extern crate std;
     use std::cell::RefCell;
@@ -221,23 +221,23 @@ mod tests {
         v
     }
 
-    fn frame() -> NexaFrame {
-        NexaFrame::new(0x155_5555, 3, true, Command::Dim(9)).unwrap()
+    fn frame() -> Frame {
+        Frame::new(0x155_5555, 3, true, Command::Dim(9)).unwrap()
     }
 
     #[test]
     fn blocking_waveform() {
         let (pin, delay, log) = mocks(None);
         let mut tx = Transmitter::new(pin, delay);
-        tx.send(frame().pulses(Timing::NEXA, 2)).unwrap();
-        assert_eq!(*log.borrow(), expected(frame().pulses(Timing::NEXA, 2)));
+        tx.send(frame().pulses(Timing::ARCTECH, 2)).unwrap();
+        assert_eq!(*log.borrow(), expected(frame().pulses(Timing::ARCTECH, 2)));
     }
 
     #[test]
     fn blocking_error_leaves_pin_low() {
         let (pin, delay, log) = mocks(Some(4));
         let mut tx = Transmitter::new(pin, delay);
-        assert_eq!(tx.send(frame().pulses(Timing::NEXA, 1)), Err(PinError));
+        assert_eq!(tx.send(frame().pulses(Timing::ARCTECH, 1)), Err(PinError));
         let log = log.borrow();
         assert_eq!(log.last(), Some(&Event::Level(false)));
         // Four sets succeeded, the fifth (a high) failed, then the final low.
@@ -272,8 +272,8 @@ mod tests {
     fn async_waveform() {
         let (pin, delay, log) = mocks(None);
         let mut tx = AsyncTransmitter::new(pin, delay);
-        block_on(tx.send(frame().pulses(Timing::NEXA, 2))).unwrap();
-        assert_eq!(*log.borrow(), expected(frame().pulses(Timing::NEXA, 2)));
+        block_on(tx.send(frame().pulses(Timing::ARCTECH, 2))).unwrap();
+        assert_eq!(*log.borrow(), expected(frame().pulses(Timing::ARCTECH, 2)));
     }
 
     #[cfg(feature = "embedded-hal-async")]
@@ -282,7 +282,7 @@ mod tests {
         let (pin, delay, log) = mocks(Some(2));
         let mut tx = AsyncTransmitter::new(pin, delay);
         assert_eq!(
-            block_on(tx.send(frame().pulses(Timing::NEXA, 1))),
+            block_on(tx.send(frame().pulses(Timing::ARCTECH, 1))),
             Err(PinError)
         );
         assert_eq!(log.borrow().last(), Some(&Event::Level(false)));

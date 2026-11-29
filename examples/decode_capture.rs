@@ -1,4 +1,4 @@
-//! Decode Nexa frames from a recorded pulse capture.
+//! Decode arctech frames from a recorded pulse capture.
 //!
 //! ```text
 //! cargo run --example decode_capture -- [--calibrate] [--all] <FILE|->
@@ -18,8 +18,8 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::ExitCode;
 
-use rcswitch::nexa::{Command, Decoder, NexaFrame, RepeatFilter};
-use rcswitch::{Pulse, Timing};
+use ook433::arctech::{Command, Decoder, Frame, RepeatFilter};
+use ook433::{Pulse, Timing};
 
 fn parse_line(line: &str, out: &mut Vec<Pulse>) -> Result<(), String> {
     let line = line.trim();
@@ -57,7 +57,7 @@ fn parse_line(line: &str, out: &mut Vec<Pulse>) -> Result<(), String> {
     Ok(())
 }
 
-fn describe(f: &NexaFrame) -> String {
+fn describe(f: &Frame) -> String {
     let cmd = match f.command() {
         Command::On => "on".to_string(),
         Command::Off => "off".to_string(),
@@ -126,7 +126,7 @@ fn main() -> ExitCode {
         }
     }
 
-    let decoder = Decoder::new(Timing::NEXA).with_calibration(calibrate);
+    let decoder = Decoder::new(Timing::ARCTECH).with_calibration(calibrate);
     let mut filter = RepeatFilter::new(decoder.clone());
     let mut decoder = decoder;
     let mut elapsed_us: u64 = 0;

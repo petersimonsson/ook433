@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RTL433_REV: "25.12"
-      RCSWITCH_INTEROP_REQUIRED: "1"
+      OOK433_INTEROP_REQUIRED: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

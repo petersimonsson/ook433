@@ -8,23 +8,23 @@
 //!
 //! Prerequisites: `rtl_433` and `g++` on PATH, and the reference material
 //! from `scripts/fetch-interop.sh` (in `target/interop`, or the directory in
-//! `RCSWITCH_INTEROP_DIR`). Tests whose prerequisites are missing are
-//! skipped with a message, unless `RCSWITCH_INTEROP_REQUIRED=1` is set
+//! `OOK433_INTEROP_DIR`). Tests whose prerequisites are missing are
+//! skipped with a message, unless `OOK433_INTEROP_REQUIRED=1` is set
 //! (as in CI), in which case they fail.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command as Cmd;
 
-use rcswitch::nexa::{Command, Decoder, ID_MAX, NexaFrame, Symbol};
-use rcswitch::{Pulse, Timing};
+use ook433::arctech::{Command, Decoder, Frame, ID_MAX, Symbol};
+use ook433::{Pulse, Timing};
 use serde_json::{Value, json};
 
 // ---------------------------------------------------------------------------
 // Environment
 
 fn interop_dir() -> PathBuf {
-    std::env::var_os("RCSWITCH_INTEROP_DIR")
+    std::env::var_os("OOK433_INTEROP_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("target/interop"))
 }
@@ -42,7 +42,7 @@ fn tmp_dir(name: &str) -> PathBuf {
 fn require(ok: bool, what: &str) -> bool {
     if !ok {
         let msg = format!("{what} not available (see tests/interop.rs header)");
-        if std::env::var_os("RCSWITCH_INTEROP_REQUIRED").is_some_and(|v| v == "1") {
+        if std::env::var_os("OOK433_INTEROP_REQUIRED").is_some_and(|v| v == "1") {
             panic!("{msg}");
         }
         eprintln!("SKIPPED: {msg}");
@@ -110,7 +110,7 @@ fn parse_json_lines(s: &str) -> Vec<Value> {
 }
 
 // ---------------------------------------------------------------------------
-// Field mapping between NexaFrame and rtl_433 models
+// Field mapping between Frame and rtl_433 models
 
 /// rtl_433 decoder numbers.
 const R_NEWKAKU: u32 = 15;
@@ -118,7 +118,7 @@ const R_PROOVE: u32 = 51;
 const R_NEXA: u32 = 96;
 
 /// `frame` as rtl_433 reports it for `model` (without the `time` field).
-fn expected_json(model: &str, frame: &NexaFrame) -> Value {
+fn expected_json(model: &str, frame: &Frame) -> Value {
     let on = !matches!(frame.command(), Command::Off);
     match model {
         // Channel and unit are the two halves of the 4-bit unit field,
@@ -158,7 +158,7 @@ fn without_time(mut v: Value) -> Value {
 }
 
 /// Deterministic pseudo-random frames plus edge cases.
-fn test_frames(with_dim: bool) -> Vec<NexaFrame> {
+fn test_frames(with_dim: bool) -> Vec<Frame> {
     let mut frames = Vec::new();
     for id in [0, 1, ID_MAX, 0x155_5555, 0x2AA_AAAA] {
         for unit in 0..=15 {
@@ -199,7 +199,7 @@ fn test_frames(with_dim: bool) -> Vec<NexaFrame> {
     frames
         .into_iter()
         .map(|(id, unit, group, cmd, extra)| {
-            let f = NexaFrame::new(id, unit, group, cmd).unwrap();
+            let f = Frame::new(id, unit, group, cmd).unwrap();
             match extra {
                 Some(x) if !f.is_dim() => f.with_extra(x).unwrap(),
                 _ => f,
@@ -210,12 +210,12 @@ fn test_frames(with_dim: bool) -> Vec<NexaFrame> {
 
 /// Replaces the encoder's short/short dim marker with long/long, the form
 /// rtl_433's KlikAanKlikUit decoder expects.
-fn with_alt_dim_marker(frame: &NexaFrame, timing: Timing, repeats: u8) -> Vec<Pulse> {
+fn with_alt_dim_marker(frame: &Frame, timing: Timing, repeats: u8) -> Vec<Pulse> {
     let mut pulses: Vec<Pulse> = frame.pulses(timing, repeats).collect();
     let per_frame = frame.pulse_count(1);
     // Pulse index of the marker's first low: sync (2) + 2 pulses per
     // physical bit, low is the second of each pair.
-    let first_low = 2 + 2 * (2 * NexaFrame::DIM_MARKER_INDEX as usize) + 1;
+    let first_low = 2 + 2 * (2 * Frame::DIM_MARKER_INDEX as usize) + 1;
     for r in 0..repeats as usize {
         for i in [first_low, first_low + 2] {
             let p = &mut pulses[r * per_frame + i];
@@ -242,7 +242,7 @@ fn rtl_433_decodes_our_frames() {
     for t_us in [250, 270] {
         let timing = Timing {
             t_us,
-            ..Timing::NEXA
+            ..Timing::ARCTECH
         };
         let file = dir.join(format!("frames-{t_us}us.ook"));
         let bursts: Vec<Vec<Pulse>> = frames
@@ -263,7 +263,7 @@ fn rtl_433_decodes_our_frames() {
             // rtl_433's Proove decoder only accepts 32-bit frames.
             let want: Vec<Value> = frames
                 .iter()
-                .filter(|f| decoder != R_PROOVE || f.bit_len() == NexaFrame::BITS)
+                .filter(|f| decoder != R_PROOVE || f.bit_len() == Frame::BITS)
                 .flat_map(|f| std::iter::repeat_n(expected_json(model, f), REPEATS as usize))
                 .collect();
             assert_eq!(got.len(), want.len(), "{model} at T={t_us}: event count");
@@ -280,12 +280,12 @@ fn rtl_433_dim_frames() {
         return;
     }
     let dir = tmp_dir("dim");
-    let frames: Vec<NexaFrame> = test_frames(true)
+    let frames: Vec<Frame> = test_frames(true)
         .into_iter()
         .filter(|f| f.is_dim())
         .collect();
     assert!(frames.len() > 20);
-    let timing = Timing::NEXA;
+    let timing = Timing::ARCTECH;
 
     // Our canonical marker (short, short; as NewRemoteSwitch sends) is not
     // understood by rtl_433's KlikAanKlikUit decoder, which expects
@@ -319,7 +319,7 @@ fn rtl_433_dim_frames() {
         .collect();
     assert_eq!(got, want);
 
-    let ours: Vec<NexaFrame> = Decoder::new(timing).decode(bursts.concat()).collect();
+    let ours: Vec<Frame> = Decoder::new(timing).decode(bursts.concat()).collect();
     assert_eq!(ours, frames);
 }
 
@@ -374,7 +374,7 @@ fn decodes_rtl_433_test_samples() {
         assert!(!reference.is_empty(), "{name}: empty reference");
 
         for calibrate in [false, true] {
-            let ours: Vec<NexaFrame> = Decoder::new(Timing::NEXA)
+            let ours: Vec<Frame> = Decoder::new(Timing::ARCTECH)
                 .with_calibration(calibrate)
                 .decode(pulses.iter().copied())
                 .collect();
@@ -482,7 +482,7 @@ fn build_harness(src: &Path) -> PathBuf {
 }
 
 /// Waveform NewRemoteSwitch emits for `frame`, if it can express it.
-fn newremoteswitch_pulses(exe: &Path, frame: &NexaFrame, period_us: u16) -> Option<Vec<Pulse>> {
+fn newremoteswitch_pulses(exe: &Path, frame: &Frame, period_us: u16) -> Option<Vec<Pulse>> {
     let unit = frame.unit().to_string();
     let args: Vec<String> = match (frame.group(), frame.command()) {
         // NewRemoteSwitch cannot send extra bits, and always sends unit 0
@@ -534,7 +534,7 @@ fn newremoteswitch_encoder_matches() {
     let period: u16 = 260; // NewRemoteSwitch's default
     let timing = Timing {
         t_us: period,
-        ..Timing::NEXA
+        ..Timing::ARCTECH
     };
 
     let mut compared = 0;
@@ -555,10 +555,10 @@ fn newremoteswitch_encoder_matches() {
         assert_eq!(classified, ours, "{frame:?}: symbol sequence");
 
         // And our decoder reads their waveform back.
-        let decoded: Vec<NexaFrame> = Decoder::new(Timing::NEXA).decode(theirs).collect();
+        let decoded: Vec<Frame> = Decoder::new(Timing::ARCTECH).decode(theirs).collect();
         assert_eq!(decoded, [frame, frame], "{frame:?}: decode");
         compared += 1;
     }
     assert!(compared > 100, "only {compared} frames compared");
-    eprintln!("{compared} frames: NewRemoteSwitch and rcswitch waveforms agree");
+    eprintln!("{compared} frames: NewRemoteSwitch and ook433 waveforms agree");
 }

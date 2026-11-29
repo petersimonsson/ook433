@@ -1,14 +1,14 @@
 [package]
-name = "rcswitch-example-rp2040"
+name = "ook433-example-rp2040"
 version = "0.0.0"
 edition = "2024"
 publish = false
 
-# Standalone: not part of the rcswitch-rs package or any workspace.
+# Standalone: not part of the ook433 package or any workspace.
 [workspace]
 
 [dependencies]
-rcswitch-rs = { path = "../..", features = ["defmt", "embedded-hal"] }
+ook433 = { path = "../..", features = ["defmt", "embedded-hal"] }
 
 embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread", "defmt"] }
 embassy-rp = { version = "0.10.0", features = ["defmt", "time-driver", "critical-section-impl", "rp2040"] }

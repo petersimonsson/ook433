@@ -3,7 +3,7 @@
 //!
 //! Currently supported:
 //!
-//! * [`nexa`]: the Nexa / Proove / Anslut / KlikAanKlikUit (new style)
+//! * [`arctech`]: the Nexa / Proove / Anslut / KlikAanKlikUit (new style)
 //!   "self-learning" protocol, also known as *arctech*. The module docs
 //!   describe the frame layout and timing.
 //!
@@ -16,19 +16,19 @@
 //! # Encoding
 //!
 //! ```
-//! use rcswitch::{Timing, nexa::{Command, NexaFrame, DEFAULT_REPEATS}};
+//! use ook433::{Timing, arctech::{Command, Frame, DEFAULT_REPEATS}};
 //!
-//! let frame = NexaFrame::new(0x123_4567, 0, false, Command::On)?;
+//! let frame = Frame::new(0x123_4567, 0, false, Command::On)?;
 //!
 //! // Pulse by pulse, e.g. for bit-banging a GPIO:
-//! for pulse in frame.pulses(Timing::NEXA, DEFAULT_REPEATS) {
+//! for pulse in frame.pulses(Timing::ARCTECH, DEFAULT_REPEATS) {
 //!     let _ = (pulse.level, pulse.duration_us);
 //! }
 //!
 //! // Or as a buffer of durations (high, low, high, …) for DMA/RMT/PIO:
 //! let mut buf = [0u16; 660];
-//! frame.encode_into(Timing::NEXA, DEFAULT_REPEATS, &mut buf).unwrap();
-//! # Ok::<(), rcswitch::nexa::FrameError>(())
+//! frame.encode_into(Timing::ARCTECH, DEFAULT_REPEATS, &mut buf).unwrap();
+//! # Ok::<(), ook433::arctech::FrameError>(())
 //! ```
 //!
 //! With the `embedded-hal` feature, `hal::Transmitter` sends a pulse
@@ -37,22 +37,22 @@
 //! # Decoding
 //!
 //! Feed the duration of every level the receiver output holds (e.g. the
-//! time between GPIO edges) into a [`nexa::Decoder`], wrapped in a
-//! [`nexa::RepeatFilter`] to get one frame per button press:
+//! time between GPIO edges) into a [`arctech::Decoder`], wrapped in a
+//! [`arctech::RepeatFilter`] to get one frame per button press:
 //!
 //! ```
-//! use rcswitch::{Timing, nexa::{Command, Decoder, NexaFrame, RepeatFilter}};
+//! use ook433::{Timing, arctech::{Command, Decoder, Frame, RepeatFilter}};
 //!
-//! let mut rx = RepeatFilter::new(Decoder::new(Timing::NEXA).with_calibration(true));
+//! let mut rx = RepeatFilter::new(Decoder::new(Timing::ARCTECH).with_calibration(true));
 //!
 //! // Stand-in for a receiver.
-//! let sent = NexaFrame::new(42, 3, false, Command::Off)?;
-//! for pulse in sent.pulses(Timing::NEXA, 5) {
+//! let sent = Frame::new(42, 3, false, Command::Off)?;
+//! for pulse in sent.pulses(Timing::ARCTECH, 5) {
 //!     if let Some(frame) = rx.feed(pulse.level, pulse.duration_us) {
 //!         assert_eq!(frame, sent);
 //!     }
 //! }
-//! # Ok::<(), rcswitch::nexa::FrameError>(())
+//! # Ok::<(), ook433::arctech::FrameError>(())
 //! ```
 //!
 //! # Features
@@ -68,9 +68,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod arctech;
 #[cfg(feature = "embedded-hal")]
 pub mod hal;
-pub mod nexa;
 pub mod pulse;
 pub mod timing;
 

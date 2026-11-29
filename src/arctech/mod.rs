@@ -1,10 +1,10 @@
-//! Nexa / arctech self-learning protocol.
+//! Arctech self-learning protocol.
 //!
 //! Used by Nexa, Proove, Anslut, KlikAanKlikUit (new style), HomeEasy,
 //! Intertechno (self-learning) and others.
 //!
-//! * [`NexaFrame`]: a validated frame; build one with [`NexaFrame::new`],
-//!   encode it with [`NexaFrame::pulses`] or [`NexaFrame::encode_into`].
+//! * [`Frame`]: a validated frame; build one with [`Frame::new`],
+//!   encode it with [`Frame::pulses`] or [`Frame::encode_into`].
 //! * [`Decoder`]: streaming pulse → frame decoder, optionally with clock
 //!   calibration.
 //! * [`RepeatFilter`]: one frame per button press instead of one per
@@ -44,7 +44,7 @@
 //! ```
 //!
 //! A transmission is sync, 32 or 36 logical bits, pause; remotes repeat it
-//! about 5 times (some devices up to 32). See [`Timing::NEXA`](crate::Timing::NEXA)
+//! about 5 times (some devices up to 32). See [`Timing::ARCTECH`](crate::Timing::ARCTECH)
 //! for the nominal values (`T` = 250 µs; real devices use about 260–290 µs).
 //!
 //! # Compatibility notes
@@ -58,24 +58,24 @@
 //! * Some devices send 36-bit frames without a dim marker. The Nexa LMST-606
 //!   door sensor sends `ON` with extra bits `1010` and `OFF` as 32 bits.
 //!   These decode as [`Command::On`]/[`Command::Off`] with
-//!   [`NexaFrame::extra`] set.
+//!   [`Frame::extra`] set.
 //!
 //! # Encoding
 //!
 //! ```
-//! use rcswitch::{Timing, nexa::{Command, NexaFrame, DEFAULT_REPEATS}};
+//! use ook433::{Timing, arctech::{Command, Frame, DEFAULT_REPEATS}};
 //!
-//! let frame = NexaFrame::new(0x123_4567, 1, false, Command::On).unwrap();
+//! let frame = Frame::new(0x123_4567, 1, false, Command::On).unwrap();
 //!
 //! // Lazily, e.g. for bit-banging a GPIO:
-//! for pulse in frame.pulses(Timing::NEXA, DEFAULT_REPEATS) {
+//! for pulse in frame.pulses(Timing::ARCTECH, DEFAULT_REPEATS) {
 //!     // set pin to pulse.level, wait pulse.duration_us
 //! #   let _ = pulse;
 //! }
 //!
 //! // Or into a buffer for DMA/RMT:
 //! let mut buf = [0u16; 660];
-//! let n = frame.encode_into(Timing::NEXA, DEFAULT_REPEATS, &mut buf).unwrap();
+//! let n = frame.encode_into(Timing::ARCTECH, DEFAULT_REPEATS, &mut buf).unwrap();
 //! assert_eq!(n, 660);
 //! ```
 
@@ -88,5 +88,5 @@ mod symbol;
 pub use decode::{CALIBRATION_RANGE_PCT, Decoder, Frames};
 pub use encode::{DEFAULT_REPEATS, EncodeError, Encoder, MAX_PULSES_PER_FRAME};
 pub use filter::RepeatFilter;
-pub use frame::{Command, DIM_MAX, EXTRA_MAX, FrameError, ID_MAX, NexaFrame, UNIT_MAX};
+pub use frame::{Command, DIM_MAX, EXTRA_MAX, Frame, FrameError, ID_MAX, UNIT_MAX};
 pub use symbol::{Symbol, Symbols};

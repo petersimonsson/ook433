@@ -21,9 +21,9 @@ use defmt::info;
 use embassy_executor::Spawner;
 use embassy_rp::gpio::{Input, Level, Output, Pull};
 use embassy_time::{Delay, Instant, Timer};
-use rcswitch::Timing;
-use rcswitch::hal::Transmitter;
-use rcswitch::nexa::{Command, DEFAULT_REPEATS, Decoder, NexaFrame, RepeatFilter};
+use ook433::Timing;
+use ook433::arctech::{Command, DEFAULT_REPEATS, Decoder, Frame, RepeatFilter};
+use ook433::hal::Transmitter;
 use {defmt_rtt as _, panic_probe as _};
 
 /// Transmitter id this board uses. Pick any 26-bit value.
@@ -32,7 +32,7 @@ const TX_ID: u32 = 0x0A5_A5A5;
 /// Decodes the receiver output by timing the gap between edges.
 #[embassy_executor::task]
 async fn receive(mut pin: Input<'static>) {
-    let decoder = Decoder::new(Timing::NEXA).with_calibration(true);
+    let decoder = Decoder::new(Timing::ARCTECH).with_calibration(true);
     let mut rx = RepeatFilter::new(decoder);
     let mut last_edge = Instant::now();
     loop {
@@ -62,10 +62,10 @@ async fn main(spawner: Spawner) {
     let mut on = true;
     loop {
         let command = if on { Command::On } else { Command::Off };
-        let frame = NexaFrame::new(TX_ID, 0, false, command).unwrap();
+        let frame = Frame::new(TX_ID, 0, false, command).unwrap();
         info!("sending {}", frame);
         // GPIO writes on the RP2040 are infallible.
-        let Ok(()) = tx.send(frame.pulses(Timing::NEXA, DEFAULT_REPEATS));
+        let Ok(()) = tx.send(frame.pulses(Timing::ARCTECH, DEFAULT_REPEATS));
         on = !on;
         Timer::after_secs(5).await;
     }

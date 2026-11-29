@@ -2,7 +2,7 @@
 
 use core::fmt;
 
-use super::NexaFrame;
+use super::Frame;
 use super::symbol::{Symbols, symbol_at, symbols_per_frame};
 use crate::{Pulse, Timing};
 
@@ -10,9 +10,9 @@ use crate::{Pulse, Timing};
 pub const DEFAULT_REPEATS: u8 = 5;
 
 /// Most pulses a single (dim) frame can produce: 74 symbols × (high + low).
-pub const MAX_PULSES_PER_FRAME: usize = 2 * symbols_per_frame(NexaFrame::BITS_DIM);
+pub const MAX_PULSES_PER_FRAME: usize = 2 * symbols_per_frame(Frame::BITS_DIM);
 
-/// Errors from [`NexaFrame::encode_into`].
+/// Errors from [`Frame::encode_into`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum EncodeError {
@@ -46,7 +46,7 @@ impl fmt::Display for EncodeError {
 
 impl core::error::Error for EncodeError {}
 
-impl NexaFrame {
+impl Frame {
     /// The symbols of one transmission of this frame: sync, two per logical
     /// bit, pause.
     pub const fn symbols(&self) -> Symbols {
@@ -100,7 +100,7 @@ impl NexaFrame {
     }
 }
 
-/// Pulse iterator returned by [`NexaFrame::pulses`].
+/// Pulse iterator returned by [`Frame::pulses`].
 #[derive(Debug, Clone)]
 pub struct Encoder {
     bits: u64,
@@ -154,15 +154,15 @@ impl core::iter::FusedIterator for Encoder {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nexa::{Command, ID_MAX, Symbol};
+    use crate::arctech::{Command, ID_MAX, Symbol};
 
     extern crate std;
     use std::vec::Vec;
 
-    const T: Timing = Timing::NEXA;
+    const T: Timing = Timing::ARCTECH;
 
-    fn frame(id: u32, unit: u8, group: bool, cmd: Command) -> NexaFrame {
-        NexaFrame::new(id, unit, group, cmd).unwrap()
+    fn frame(id: u32, unit: u8, group: bool, cmd: Command) -> Frame {
+        Frame::new(id, unit, group, cmd).unwrap()
     }
 
     /// Reference decoding of a symbol stream back to (bits, len, dim),
@@ -179,7 +179,7 @@ mod tests {
                 (Symbol::Long, Symbol::Short) => 1,
                 (Symbol::Short, Symbol::Long) => 0,
                 (Symbol::Short, Symbol::Short) => {
-                    assert_eq!(i, NexaFrame::DIM_MARKER_INDEX as usize);
+                    assert_eq!(i, Frame::DIM_MARKER_INDEX as usize);
                     dim = true;
                     0
                 }
@@ -209,7 +209,7 @@ mod tests {
                             assert_eq!(syms.len(), f.symbols().len());
                             let (bits, len, dim) = symbols_to_bits(&syms);
                             assert_eq!(dim, f.is_dim());
-                            assert_eq!(NexaFrame::from_bits(bits, len, dim), Ok(f));
+                            assert_eq!(Frame::from_bits(bits, len, dim), Ok(f));
                         }
                     }
                 }
@@ -219,9 +219,9 @@ mod tests {
 
     #[test]
     fn dim_marker_only_in_dim_frames() {
-        let marker_at = |f: NexaFrame| {
+        let marker_at = |f: Frame| {
             let s: Vec<_> = f.symbols().collect();
-            let i = 1 + 2 * NexaFrame::DIM_MARKER_INDEX as usize;
+            let i = 1 + 2 * Frame::DIM_MARKER_INDEX as usize;
             (s[i], s[i + 1])
         };
         let on = frame(0, 0, false, Command::On);
@@ -325,7 +325,7 @@ mod tests {
     fn custom_timing() {
         let t = Timing {
             t_us: 270,
-            ..Timing::NEXA
+            ..Timing::ARCTECH
         };
         let f = frame(0, 0, false, Command::On);
         let p: Vec<_> = f.pulses(t, 1).collect();

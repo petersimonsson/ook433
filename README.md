@@ -1,4 +1,4 @@
-# rcswitch-rs
+# ook433
 
 `no_std`, allocation-free encoder and decoder for 433 MHz OOK remote-control
 protocols, starting with the **Nexa / Proove / Anslut / KlikAanKlikUit
@@ -20,29 +20,27 @@ self-learning** protocol (also known as *arctech*).
 
 ```toml
 [dependencies]
-rcswitch-rs = "0.1"
+ook433 = "0.1"
 ```
-
-The library is imported as `rcswitch`.
 
 ## Quick start
 
 ### Encoding
 
 ```rust
-use rcswitch::{Timing, nexa::{Command, NexaFrame, DEFAULT_REPEATS}};
+use ook433::{Timing, arctech::{Command, Frame, DEFAULT_REPEATS}};
 
-let frame = NexaFrame::new(0x123_4567, 0, false, Command::On).unwrap();
+let frame = Frame::new(0x123_4567, 0, false, Command::On).unwrap();
 
 // Lazily, one pulse at a time (no buffer needed):
-for pulse in frame.pulses(Timing::NEXA, DEFAULT_REPEATS) {
+for pulse in frame.pulses(Timing::ARCTECH, DEFAULT_REPEATS) {
     // Drive the transmitter pin to `pulse.level` for `pulse.duration_us`.
     let _ = (pulse.level, pulse.duration_us);
 }
 
 // Or into a duration buffer for DMA / RMT / PIO (alternating high, low, …):
 let mut buf = [0u16; 660];
-let n = frame.encode_into(Timing::NEXA, DEFAULT_REPEATS, &mut buf).unwrap();
+let n = frame.encode_into(Timing::ARCTECH, DEFAULT_REPEATS, &mut buf).unwrap();
 assert_eq!(n, 660);
 ```
 
@@ -50,10 +48,10 @@ With the `embedded-hal` feature, `hal::Transmitter` bit-bangs any pulse
 iterator over an `OutputPin` and a `DelayNs`:
 
 ```rust,ignore
-use rcswitch::hal::Transmitter;
+use ook433::hal::Transmitter;
 
 let mut tx = Transmitter::new(pin, delay);
-tx.send(frame.pulses(Timing::NEXA, DEFAULT_REPEATS))?;
+tx.send(frame.pulses(Timing::ARCTECH, DEFAULT_REPEATS))?;
 ```
 
 ### Decoding
@@ -62,14 +60,14 @@ Measure how long the receiver output stays at each level (e.g. the time
 between GPIO edges) and feed it to the decoder:
 
 ```rust
-use rcswitch::{Timing, nexa::{Command, Decoder, NexaFrame, RepeatFilter}};
+use ook433::{Timing, arctech::{Command, Decoder, Frame, RepeatFilter}};
 
 // One frame per button press; calibration tolerates off-nominal remotes.
-let mut rx = RepeatFilter::new(Decoder::new(Timing::NEXA).with_calibration(true));
+let mut rx = RepeatFilter::new(Decoder::new(Timing::ARCTECH).with_calibration(true));
 
 // Stand-in for a receiver: (level, duration) of each pulse of a 5-repeat burst.
-let sent = NexaFrame::new(42, 3, false, Command::Off).unwrap();
-let edges = sent.pulses(Timing::NEXA, 5).map(|p| (p.level, p.duration_us));
+let sent = Frame::new(42, 3, false, Command::Off).unwrap();
+let edges = sent.pulses(Timing::ARCTECH, 5).map(|p| (p.level, p.duration_us));
 
 for (level, duration_us) in edges {
     if let Some(frame) = rx.feed(level, duration_us) {
@@ -130,7 +128,7 @@ dim marker    ██__██__                                 T, T, T, T
 pause         ██________________ … ________________    T high, 40T low
 ```
 
-| Parameter | Nominal (`Timing::NEXA`) | Seen in practice |
+| Parameter | Nominal (`Timing::ARCTECH`) | Seen in practice |
 |---|---|---|
 | `T` | 250 µs | 260–292 µs (median high pulse) on the tested devices |
 | Long low | 5 `T` | |
@@ -144,7 +142,7 @@ One 32-bit frame takes about 80 ms.
 ### Unit codes
 
 The 4-bit unit field goes out on air as is. How buttons map onto it varies
-by brand, so `NexaFrame::unit()` returns the raw value:
+by brand, so `Frame::unit()` returns the raw value:
 
 - The KlikAanKlikUit APA3-1500R sends units 0, 1, 2 for its button rows, and
   unit 0 with the group bit for "all off".
@@ -162,7 +160,7 @@ by brand, so `NexaFrame::unit()` returns the raw value:
 - **Extra bits.** Some devices send 36-bit frames *without* a dim marker.
   The Nexa LMST-606 door sensor sends `ON` as 36 bits ending in `1010` and
   `OFF` as 32 bits. These decode as `Command::On`/`Off` with
-  `NexaFrame::extra() == Some(..)`, and `NexaFrame::with_extra` builds them.
+  `Frame::extra() == Some(..)`, and `Frame::with_extra` builds them.
 
 ## Decoder tuning
 
@@ -213,7 +211,7 @@ cargo test --test interop -- --nocapture
 | `rtl_433_dim_frames` | Records the dim-marker difference and checks dim levels against rtl_433. |
 
 If a prerequisite is missing, these tests print `SKIPPED` and pass. Set
-`RCSWITCH_INTEROP_REQUIRED=1` to make them fail instead, as CI does.
+`OOK433_INTEROP_REQUIRED=1` to make them fail instead, as CI does.
 
 ## Minimum supported Rust version
 
