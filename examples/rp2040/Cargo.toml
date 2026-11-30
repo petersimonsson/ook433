@@ -3,6 +3,7 @@ name = "ook433-example-rp2040"
 version = "0.0.0"
 edition = "2024"
 publish = false
+default-run = "ook433-example-rp2040"
 
 # Standalone: not part of the ook433 package or any workspace.
 [workspace]

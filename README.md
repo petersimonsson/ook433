@@ -102,7 +102,7 @@ Embassy task.
 
 | Example | What it does |
 |---|---|
-| [`examples/rp2040`](examples/rp2040) | Embassy on an RP2040 (e.g. Raspberry Pi Pico): sends ON/OFF every 5 s on GPIO16 and logs frames received on GPIO17 via defmt. A standalone crate: `cd examples/rp2040 && cargo run --release` (needs probe-rs). |
+| [`examples/rp2040`](examples/rp2040) | Embassy on an RP2040 (e.g. Raspberry Pi Pico): sends ON/OFF every 5 s on GPIO16 and logs frames received on GPIO17 via defmt. A standalone crate: `cd examples/rp2040 && cargo run --release` (needs probe-rs). Also `--bin rx_test`, which scores reception of frames the board sends itself. |
 | [`examples/decode_capture.rs`](examples/decode_capture.rs) | Decodes a recorded capture on the host: rtl_433 `.ook` pulse files, or signed durations (`+250 -2500 …`). `cargo run --example decode_capture -- [--calibrate] [--all] <file\|->` |
 
 To record a capture with an RTL-SDR, run
