@@ -6,6 +6,7 @@
 //! * GPIO17 ← DATA of a 433 MHz OOK receiver (RXB6, SRX882, … — the cheap
 //!   super-regenerative XY-MK-5V works but has far less range). Most
 //!   receivers run on 5 V; level-shift or divide their output to 3.3 V.
+//!   A [`Debounce`] drops the noise spikes such receivers add.
 //!
 //! Every 5 s the board alternately sends ON and OFF for unit 0 of
 //! [`TX_ID`]. To pair a Nexa receiver, put it in learning mode (usually by
@@ -21,9 +22,9 @@ use defmt::info;
 use embassy_executor::Spawner;
 use embassy_rp::gpio::{Input, Level, Output, Pull};
 use embassy_time::{Delay, Instant, Timer};
-use ook433::Timing;
 use ook433::arctech::{Command, DEFAULT_REPEATS, Decoder, Frame, RepeatFilter};
 use ook433::hal::Transmitter;
+use ook433::{Debounce, Timing};
 use {defmt_rtt as _, panic_probe as _};
 
 /// Transmitter id this board uses. Pick any 26-bit value.
@@ -32,6 +33,8 @@ const TX_ID: u32 = 0x0A5_A5A5;
 /// Decodes the receiver output by timing the gap between edges.
 #[embassy_executor::task]
 async fn receive(mut pin: Input<'static>) {
+    // Merges the noise spikes cheap receivers add back into real pulses.
+    let mut debounce = Debounce::new(80);
     let decoder = Decoder::new(Timing::ARCTECH).with_calibration(true);
     let mut rx = RepeatFilter::new(decoder);
     let mut last_edge = Instant::now();
@@ -42,7 +45,8 @@ async fn receive(mut pin: Input<'static>) {
         let ended_level = pin.is_low();
         let held_us = u32::try_from((now - last_edge).as_micros()).unwrap_or(u32::MAX);
         last_edge = now;
-        if let Some(frame) = rx.feed(ended_level, held_us) {
+        let pulse = debounce.feed(ended_level, held_us);
+        if let Some(frame) = pulse.and_then(|p| rx.feed_pulse(p)) {
             info!("received {}", frame);
         }
     }
