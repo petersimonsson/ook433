@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `Debounce`: protocol-independent pulse filter that merges noise spikes
+  shorter than a threshold back into the pulse they interrupted, for
+  super-regenerative receivers such as the MX-RM-5V. Verified on hardware
+  with a Nexa-compatible remote.
+
 ## [0.1.0] - 2026-11-29
 
 First release. `no_std`, allocation-free and free of `unsafe`, with no

@@ -77,9 +77,26 @@ for (level, duration_us) in edges {
 }
 ```
 
-`Decoder` and `RepeatFilter` are plain data with `&mut self` methods, so
-they can live in an interrupt handler, an RTIC resource or an Embassy
-task.
+Cheap receivers, super-regenerative ones (MX-RM-5V, XY-MK-5V) in
+particular, split real pulses with short noise spikes. Put a `Debounce`
+in front of the decoder to merge them back:
+
+```rust
+use ook433::{Debounce, Timing, arctech::{Decoder, RepeatFilter}};
+
+let mut debounce = Debounce::new(80); // µs; about T / 3
+let mut rx = RepeatFilter::new(Decoder::new(Timing::ARCTECH).with_calibration(true));
+
+# let (level, duration_us) = (true, 250);
+if let Some(frame) = debounce.feed(level, duration_us).and_then(|p| rx.feed_pulse(p)) {
+    // …
+# let _ = frame;
+}
+```
+
+`Debounce`, `Decoder` and `RepeatFilter` are plain data with `&mut self`
+methods, so they can live in an interrupt handler, an RTIC resource or an
+Embassy task.
 
 ## Examples
 
