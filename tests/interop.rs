@@ -3,6 +3,7 @@
 //! * rtl_433 decodes waveforms produced by our encoder.
 //! * Our decoder decodes real recordings from rtl_433_tests and must agree
 //!   with the JSON rtl_433 produced for them.
+//! * rtl_433 decodes PT2262 waveforms produced by our encoder.
 //! * NewRemoteSwitch's transmitter (compiled on the host with stubbed
 //!   Arduino I/O) produces the same symbol sequence as our encoder.
 //!
@@ -17,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command as Cmd;
 
 use ook433::arctech::{Command, Decoder, Frame, ID_MAX, Symbol};
+use ook433::pt2262;
 use ook433::{Pulse, Timing};
 use serde_json::{Value, json};
 
@@ -116,6 +118,7 @@ fn parse_json_lines(s: &str) -> Vec<Value> {
 const R_NEWKAKU: u32 = 15;
 const R_PROOVE: u32 = 51;
 const R_NEXA: u32 = 96;
+const R_GENERIC_REMOTE: u32 = 30;
 
 /// `frame` as rtl_433 reports it for `model` (without the `time` field).
 fn expected_json(model: &str, frame: &Frame) -> Value {
@@ -561,4 +564,79 @@ fn newremoteswitch_encoder_matches() {
     }
     assert!(compared > 100, "only {compared} frames compared");
     eprintln!("{compared} frames: NewRemoteSwitch and ook433 waveforms agree");
+}
+
+// ---------------------------------------------------------------------------
+// rtl_433 decodes our PT2262 encoder's output
+
+/// `frame` as rtl_433's Generic-Remote decoder reports it.
+fn generic_remote_json(frame: &pt2262::Frame) -> Value {
+    let bits = frame.bits();
+    let tristate: String = (0..12)
+        .map(|i| match (bits >> (22 - 2 * i)) & 0b11 {
+            0b00 => '0',
+            0b11 => '1',
+            0b01 => 'Z',
+            _ => 'X',
+        })
+        .collect();
+    json!({
+        "model": "Generic-Remote",
+        "id": bits >> 8,
+        "cmd": bits & 0xff,
+        "tristate": tristate,
+    })
+}
+
+#[test]
+fn rtl_433_decodes_our_pt2262_frames() {
+    if !require(has_tool("rtl_433", "-V"), "rtl_433") {
+        return;
+    }
+    let dir = tmp_dir("pt2262");
+    let mut frames: Vec<pt2262::Frame> = Vec::new();
+    for address in 1..=4 {
+        for channel in 1..=4 {
+            for on in [false, true] {
+                frames.push(pt2262::TypeB::new(address, channel, on).unwrap().frame());
+            }
+        }
+    }
+    // rtl_433 rejects the all-zero code, so it is left out.
+    for s in ["0FFFFFFFFFF1", "111111111111", "F0F01F1F0FF1"] {
+        frames.push(s.parse().unwrap());
+    }
+    // Binary (EV1527-style) codes, spread over the 24-bit range.
+    let mut x: u32 = 0x9E37_79B9;
+    for _ in 0..40 {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        frames.push(pt2262::Frame::from_bits(x & pt2262::Frame::MAX).unwrap());
+    }
+    const REPEATS: u8 = 3;
+
+    // rtl_433's decoder has fixed windows (long pulse 1404 ± 200 µs), so it
+    // only accepts T of about 400–535 µs: test the recorded remote's T and
+    // rtl_433's nominal one.
+    for t_us in [434, 464] {
+        let file = dir.join(format!("frames-{t_us}us.ook"));
+        let bursts: Vec<Vec<Pulse>> = frames
+            .iter()
+            .map(|f| f.pulses(t_us, REPEATS).collect())
+            .collect();
+        write_ook(&file, &bursts);
+        let got: Vec<Value> = rtl_433_json(&file, R_GENERIC_REMOTE)
+            .into_iter()
+            .map(without_time)
+            .collect();
+        let want: Vec<Value> = frames
+            .iter()
+            .flat_map(|f| std::iter::repeat_n(generic_remote_json(f), REPEATS as usize))
+            .collect();
+        assert_eq!(got.len(), want.len(), "T={t_us}: event count");
+        for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+            assert_eq!(g, w, "T={t_us}: event {i}");
+        }
+    }
 }

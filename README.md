@@ -255,6 +255,7 @@ cargo test --test interop -- --nocapture
 | `decodes_rtl_433_test_samples` | The decoder agrees with rtl_433's reference output on 15 real recordings from [rtl_433_tests]: two Proove devices, a Nexa LMST-606 door sensor and a KlikAanKlikUit APA3-1500R remote. |
 | `newremoteswitch_encoder_matches` | NewRemoteSwitch's transmitter, compiled on the host with stubbed Arduino I/O, emits the same symbol sequence as the encoder, and the decoder reads its waveform back. |
 | `rtl_433_dim_frames` | Records the dim-marker difference and checks dim levels against rtl_433. |
+| `rtl_433_decodes_our_pt2262_frames` | rtl_433's Generic-Remote decoder decodes 75 encoded PT2262 frames (all type B commands, other tri-state codes and binary EV1527-style codes) identically at T = 434 and 464 µs. |
 
 `tests/pt2262.rs` also decodes a recording of a real type B remote
 (`tests/recordings/pt2262-type-b.ook`, made with the RP2040 `capture`
