@@ -3,11 +3,11 @@ name = "ook433"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "no_std encoder/decoder for 433 MHz OOK remote-control protocols (Nexa / arctech self-learning)"
+description = "no_std encoder/decoder for 433 MHz OOK remote-control protocols (Nexa / arctech self-learning, PT2262 / EV1527)"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/petersimonsson/ook433"
-keywords = ["no-std", "433mhz", "nexa", "rf", "embedded"]
+keywords = ["no-std", "433mhz", "nexa", "pt2262", "rf"]
 categories = ["no-std", "embedded", "encoding"]
 exclude = ["examples/rp2040"]
 

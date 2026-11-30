@@ -1,8 +1,13 @@
 # ook433
 
 `no_std`, allocation-free encoder and decoder for 433 MHz OOK remote-control
-protocols, starting with the **Nexa / Proove / Anslut / KlikAanKlikUit
-self-learning** protocol (also known as *arctech*).
+protocols:
+
+- the **Nexa / Proove / Anslut / KlikAanKlikUit self-learning** protocol
+  (also known as *arctech*), and
+- the fixed-code **PT2262 / EV1527** protocol of countless cheap remotes,
+  sockets and sensors (rc-switch "protocol 1"), including the rc-switch
+  "type B" address/channel layout.
 
 - **Hardware agnostic.** Waveforms are plain sequences of `(level, µs)`
   pulses: bit-bang them, put them in a DMA/RMT/PIO buffer, or feed in
@@ -98,6 +103,29 @@ if let Some(frame) = debounce.feed(level, duration_us).and_then(|p| rx.feed_puls
 methods, so they can live in an interrupt handler, an RTIC resource or an
 Embassy task.
 
+### PT2262 / EV1527
+
+```rust
+use ook433::pt2262::{Decoder, Frame, RepeatFilter, TypeB, DEFAULT_REPEATS};
+
+// Address 1, channel 3, on: "0FFFFF0FFFFF". `T` varies between remotes;
+// this one uses 434 µs.
+let on = TypeB::new(1, 3, true).unwrap().frame();
+let pulses = on.pulses(434, DEFAULT_REPEATS);
+
+// The decoder measures `T` from each frame, so it needs no timing.
+let mut rx = RepeatFilter::new(Decoder::new());
+for pulse in pulses {
+    if let Some(frame) = rx.feed_pulse(pulse) {
+        assert_eq!(frame, "0FFF FF0F FFF F".parse::<Frame>().unwrap());
+    }
+}
+assert_eq!(rx.decoder().last_t_us(), Some(434));
+```
+
+See the [`pt2262`](https://docs.rs/ook433/latest/ook433/pt2262/) module docs
+for the frame and air format.
+
 ## Examples
 
 | Example | What it does |
@@ -109,7 +137,7 @@ Embassy task.
 To record a capture with an RTL-SDR, run
 `rtl_433 -f 433.92M -w capture.ook` while pressing a button.
 
-## The protocol
+## The arctech protocol
 
 ### Frame
 

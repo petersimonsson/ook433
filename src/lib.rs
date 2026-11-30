@@ -6,6 +6,9 @@
 //! * [`arctech`]: the Nexa / Proove / Anslut / KlikAanKlikUit (new style)
 //!   "self-learning" protocol, also known as *arctech*. The module docs
 //!   describe the frame layout and timing.
+//! * [`pt2262`]: the fixed-code PT2262 / EV1527 protocol of countless
+//!   cheap remotes, sockets and sensors (rc-switch "protocol 1"), with
+//!   tri-state codes and the rc-switch "type B" layout.
 //!
 //! The crate is hardware agnostic. Transmission and reception are expressed
 //! as sequences of [`Pulse`]s (a line level held for a number of
@@ -76,6 +79,7 @@ pub mod arctech;
 pub mod debounce;
 #[cfg(feature = "embedded-hal")]
 pub mod hal;
+pub mod pt2262;
 pub mod pulse;
 pub mod timing;
 
