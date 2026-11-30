@@ -103,6 +103,7 @@ Embassy task.
 | Example | What it does |
 |---|---|
 | [`examples/rp2040`](examples/rp2040) | Embassy on an RP2040 (e.g. Raspberry Pi Pico): sends ON/OFF every 5 s on GPIO16 and logs frames received on GPIO17 via defmt. A standalone crate: `cd examples/rp2040 && cargo run --release` (needs probe-rs). Also `--bin remote`, which logs presses from a physical remote with a `Frame::new(…)` line to replay them, and `--bin rx_test`, which scores reception of frames the board sends itself. |
+| [`examples/capture_to_ook.rs`](examples/capture_to_ook.rs) | Turns a log from the RP2040 `capture` firmware (raw pulses from any 433 MHz OOK remote) into an rtl_433 `.ook` file, to identify unknown protocols with `rtl_433 -r` / `-A`. Prints the transmissions found and their pulse-width groups. `cargo run --example capture_to_ook -- [--gap-ms N] [--min-pulses N] <LOG\|-> <OUT.ook>` |
 | [`examples/decode_capture.rs`](examples/decode_capture.rs) | Decodes a recorded capture on the host: rtl_433 `.ook` pulse files, or signed durations (`+250 -2500 …`). `cargo run --example decode_capture -- [--calibrate] [--all] <file\|->` |
 
 To record a capture with an RTL-SDR, run
