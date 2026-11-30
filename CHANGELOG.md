@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shorter than a threshold back into the pulse they interrupted, for
   super-regenerative receivers such as the MX-RM-5V. Verified on hardware
   with a Nexa-compatible remote.
-- RP2040 example `rx_test`: scores the receive path against frames the
-  board sends itself.
+- RP2040 examples: `remote` (logs presses from a physical remote with a
+  `Frame::new(…)` line to replay them) and `rx_test` (scores the receive
+  path against frames the board sends itself).
 
 ### Changed
 
