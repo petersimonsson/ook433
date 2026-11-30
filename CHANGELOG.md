@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   super-regenerative receivers such as the MX-RM-5V. Verified on hardware
   with a Nexa-compatible remote.
 
+### Changed
+
+- The RP2040 example debounces the receiver output before decoding.
+
 ## [0.1.0] - 2026-11-29
 
 First release. `no_std`, allocation-free and free of `unsafe`, with no
