@@ -256,6 +256,10 @@ cargo test --test interop -- --nocapture
 | `newremoteswitch_encoder_matches` | NewRemoteSwitch's transmitter, compiled on the host with stubbed Arduino I/O, emits the same symbol sequence as the encoder, and the decoder reads its waveform back. |
 | `rtl_433_dim_frames` | Records the dim-marker difference and checks dim levels against rtl_433. |
 
+`tests/pt2262.rs` also decodes a recording of a real type B remote
+(`tests/recordings/pt2262-type-b.ook`, made with the RP2040 `capture`
+example) and needs no tools.
+
 If a prerequisite is missing, these tests print `SKIPPED` and pass. Set
 `OOK433_INTEROP_REQUIRED=1` to make them fail instead, as CI does.
 
