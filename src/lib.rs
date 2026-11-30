@@ -55,6 +55,10 @@
 //! # Ok::<(), ook433::arctech::FrameError>(())
 //! ```
 //!
+//! Noisy receivers (super-regenerative modules in particular) split real
+//! pulses with short spikes; put a [`Debounce`] in front of the decoder to
+//! merge them back.
+//!
 //! # Features
 //!
 //! None are enabled by default.
@@ -69,11 +73,13 @@
 #![warn(missing_docs)]
 
 pub mod arctech;
+pub mod debounce;
 #[cfg(feature = "embedded-hal")]
 pub mod hal;
 pub mod pulse;
 pub mod timing;
 
+pub use debounce::Debounce;
 pub use pulse::Pulse;
 pub use timing::Timing;
 
