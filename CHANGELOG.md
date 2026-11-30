@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `pt2262` module for the fixed-code PT2262 / EV1527 protocol (rc-switch
+  protocol 1): `Frame` with tri-state symbols (`Trit`, parsing and
+  display such as `0FFFFF0FFFFF`), the rc-switch type B layout (`TypeB`),
+  a lazy `Encoder` and `encode_into`, a `Decoder` that measures `T` from
+  each frame (`last_t_us`), and a `RepeatFilter`. Checked against
+  rtl_433's Generic-Remote decoder and a recording of a real remote.
 - `Debounce`: protocol-independent pulse filter that merges noise spikes
   shorter than a threshold back into the pulse they interrupted, for
   super-regenerative receivers such as the MX-RM-5V. Verified on hardware
