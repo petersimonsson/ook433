@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - RP2040 examples: `remote` (logs presses from a physical remote with a
   `Frame::new(…)` line to replay them) and `rx_test` (scores the receive
   path against frames the board sends itself).
+- Protocol discovery without an SDR: the RP2040 `capture` example streams
+  raw debounced pulses over defmt, and the `capture_to_ook` example turns
+  the log into an rtl_433 `.ook` file and summarises the pulse widths.
 
 ### Changed
 
